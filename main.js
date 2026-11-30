@@ -2203,8 +2203,8 @@ var SmoothZoom = class {
       elementCount: (st.__els || api.getSceneElements() || []).length,
       scrollX: baseScrollX,
       scrollY: baseScrollY,
-      ax: ev && this._anchorCenter === false ? ev.clientX - rect.left : rect.width / 2,
-      ay: ev && this._anchorCenter === false ? ev.clientY - rect.top : rect.height / 2,
+      ax: ev && this._anchorCenter === false ? ev.clientX : rect.left + rect.width / 2,
+      ay: ev && this._anchorCenter === false ? ev.clientY : rect.top + rect.height / 2,
       startClientX: ev ? ev.clientX : 0,
       startClientY: ev ? ev.clientY : 0,
       lastClientX: ev ? ev.clientX : null,
@@ -2212,8 +2212,33 @@ var SmoothZoom = class {
     };
     this.mountOverlay();
     this.applyTransform();
+    this.watchLayout();
     this.armWatchdog();
     return true;
+  }
+  /** 用 ResizeObserver 跟住画布尺寸变化（侧栏动画期间 layout-change 不一定每帧都来）。 */
+  watchLayout() {
+    this.unwatchLayout();
+    if (typeof ResizeObserver !== "function") return;
+    const s = this.session;
+    if (!s || !s.base) return;
+    this._layoutObserver = new ResizeObserver(() => {
+      if (this.session) this.refreshLayout();
+    });
+    try {
+      this._layoutObserver.observe(s.base);
+      if (s.view && s.view.containerEl) this._layoutObserver.observe(s.view.containerEl);
+    } catch (err) {
+    }
+  }
+  unwatchLayout() {
+    if (this._layoutObserver) {
+      try {
+        this._layoutObserver.disconnect();
+      } catch (err) {
+      }
+      this._layoutObserver = null;
+    }
   }
   /** 覆盖层：和画布同尺寸、裁剪到画布范围、压在 UI 之下 */
   mountOverlay() {
@@ -2406,11 +2431,11 @@ var SmoothZoom = class {
       s.clip.style.height = Math.round(br.height) + "px";
     }
     if (this.settings.centerAnchor !== false) {
-      s.ax = br.width / 2;
-      s.ay = br.height / 2;
+      s.ax = br.left + br.width / 2;
+      s.ay = br.top + br.height / 2;
     } else if (s.lastClientX != null) {
-      s.ax = s.lastClientX - br.left;
-      s.ay = s.lastClientY - br.top;
+      s.ax = s.lastClientX;
+      s.ay = s.lastClientY;
     }
     this.applyTransform();
   }
@@ -2423,11 +2448,11 @@ var SmoothZoom = class {
       s.lastClientY = ev.clientY;
     }
     if (this.settings.centerAnchor !== false) {
-      s.ax = s.rect.width / 2;
-      s.ay = s.rect.height / 2;
+      s.ax = s.rect.left + s.rect.width / 2;
+      s.ay = s.rect.top + s.rect.height / 2;
     } else if (s.lastClientX != null) {
-      s.ax = s.lastClientX - s.rect.left;
-      s.ay = s.lastClientY - s.rect.top;
+      s.ax = s.lastClientX;
+      s.ay = s.lastClientY;
     }
   }
   onWheel(ev) {
@@ -2841,6 +2866,7 @@ var SmoothZoom = class {
     const s = this.session;
     if (!s) return;
     this.session = null;
+    this.unwatchLayout();
     const st = s.api.getAppState();
     const changed = Math.abs(s.zoom - s.zoom0) > 1e-6 || Math.abs(s.scrollX - st.scrollX) > 0.5 || Math.abs(s.scrollY - st.scrollY) > 0.5;
     if (changed) {
