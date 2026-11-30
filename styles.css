@@ -246,3 +246,9 @@
   background: var(--text-muted, #8a8f98);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
 }
+
+/* 替换 Excalidraw 自带小地图：保留左下角按钮，隐藏原生小地图面板。
+   面板显隐由 JS 里把 appState.minimapEnabled 压回 false 来保证。 */
+.view-content.emm-replace-minimap .minimap {
+  display: none !important;
+}

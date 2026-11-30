@@ -76,7 +76,7 @@ build.mjs       esbuild 打包
 4. **Excalidraw 的 frame 名字是 DOM**（`div.frame-name`），不是画布内容；冻结时要一并隐藏。
 5. **`offsetLeft/offsetTop` 属于屏幕偏移**，不能重复减到世界坐标里，否则左侧边栏一开，蓝框整体错位（错位量 = `offsetLeft / zoom`）。
 6. **笔/鼠标事件差异**：数位板作为最近设备时，滚轮事件常丢失 `ctrlKey`。且光标不在画布上时，滚轮事件被 Obsidian 界面接收，**插件根本收不到**——这条是不可绕过的系统层限制，只能建议用户把滚轮设备映射成键盘按键。
-7. **`saveSettingsAndSync()` 必须真的调用 `sync()`**，否则"关掉导航器"不会立刻消失（tick 兜底又会把它挂回来）。tick 里也要判断 `navigatorEnabled === false` 直接返回。
+7. **`saveSettingsAndSync()` 必须真的调用 `sync()`**，否则"关掉导航器"不会立刻消失（tick 兜底又会把它挂回来）。tick 里也要判断 `replaceMinimap === false` 直接返回。
 8. **多标签时 `view()` 要用"可见的" Excalidraw 叶子**，只用 `getMostRecentLeaf()` 可能缩放到另一个隐藏画布。
 9. **切标签会重建 `appState`**，关闭 Show hint 要在 300ms 后补一次。
 10. **合成事件自测会骗人**：用 `dispatchEvent` 造滚轮/指针事件，行为与真实输入不一致。调试要以真实操作为准。

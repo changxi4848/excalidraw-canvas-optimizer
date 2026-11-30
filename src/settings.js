@@ -1,8 +1,8 @@
 import { Notice, PluginSettingTab, Setting, requestUrl } from "obsidian";
 
 export const DEFAULT_SETTINGS = {
-  /* 导航器 */
-  navigatorEnabled: true,
+  /* 导航器（总开关：开启即显示本插件小地图并替换 Excalidraw 自带） */
+  replaceMinimap: true,
   autoShow: true,
   corner: "br",
   freeLeft: null,
@@ -84,17 +84,18 @@ export class MinimapSettingTab extends PluginSettingTab {
     containerEl.createEl("h3", { text: L("常用", "General") });
 
     new Setting(containerEl)
-      .setName(L("显示导航小地图", "Show navigator minimap"))
+      .setName(L("开启导航小地图（替换 Excalidraw 自带）", "Enable navigator minimap (replace Excalidraw's)"))
       .setDesc(
         L(
-          "在 Excalidraw 画布角落显示缩略地图；关掉后不挂面板、不轮询。",
-          "Show a thumbnail of the whole drawing in the canvas corner. Turning it off unmounts the panel and stops polling."
+          "开启后显示本插件的导航小地图，左下角那个原生小地图按钮改为开关它，Excalidraw 自带的小地图会被隐藏、也不会再渲染。关闭则恢复原生小地图，并停用本插件的小地图。",
+          "When on, this plugin's navigator is shown and the native minimap button in the bottom-left controls it; Excalidraw's own minimap is hidden and no longer rendered. Turn it off to restore the native minimap and disable this plugin's minimap."
         )
       )
       .addToggle((t) =>
-        t.setValue(s.navigatorEnabled !== false).onChange(async (v) => {
-          s.navigatorEnabled = v;
+        t.setValue(s.replaceMinimap !== false).onChange(async (v) => {
+          s.replaceMinimap = v;
           await this.plugin.saveSettingsAndSync();
+          this.plugin.applyReplaceMinimap();
         })
       );
 

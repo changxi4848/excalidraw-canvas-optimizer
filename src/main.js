@@ -13,6 +13,7 @@ import { MinimapPanel } from "./panel.js";
 import { DEFAULT_SETTINGS, MinimapSettingTab } from "./settings.js";
 import { SmoothZoom } from "./smooth.js";
 import { FocusHelper } from "./focus.js";
+import { NativeMinimapBridge } from "./nativemap.js";
 
 const EXCALIDRAW_VIEW = "excalidraw";
 
@@ -25,12 +26,14 @@ export default class ExcalidrawMinimapPlugin extends Plugin {
       try {
         const raw = await this.app.vault.adapter.read(".obsidian/plugins/excalidraw-minimap/data.json");
         const legacy = JSON.parse(raw);
-        this.settings = Object.assign({}, DEFAULT_SETTINGS, legacy, { navigatorEnabled: true });
+        this.settings = Object.assign({}, DEFAULT_SETTINGS, legacy);
       } catch (err) { /* 没有旧配置就用默认 */ }
     }
     /** @type {Map<object, MinimapPanel>} */
     this.panels = new Map();
     this.pending = new Map();
+    /** Excalidraw 原生小地图按钮 → 本插件面板 的桥接器（按 leaf） */
+    this.bridges = new Map();
     /** 用户手动开关过的叶子：show / hide（没记录就听 autoShow） */
     this.leafState = new Map();
     this.panMethod = "updateScene";
@@ -119,6 +122,8 @@ export default class ExcalidrawMinimapPlugin extends Plugin {
     this.pending.clear();
     if (this.focus) { try { this.focus.stop(); } catch (err) { /* ignore */ } }
     if (this.smooth) this.smooth.stop();
+    for (const bridge of this.bridges.values()) { try { bridge.detach(); } catch (err) { /* ignore */ } }
+    this.bridges.clear();
     for (const panel of this.panels.values()) panel.unmount();
     this.panels.clear();
   }
@@ -244,7 +249,7 @@ export default class ExcalidrawMinimapPlugin extends Plugin {
       if (n === 5) {
         this._moduleErrors[name] = String(err && (err.message || err));
         if (name === "smooth" && this.smooth) this.smooth.enabled = false;
-        if (name === "navigator") this.settings.navigatorEnabled = false;
+        if (name === "navigator") this.settings.replaceMinimap = false;
         new Notice("Excali 画布优化：" + name + " 连续出错，已自动停用");
       }
       return fallback;
@@ -252,6 +257,8 @@ export default class ExcalidrawMinimapPlugin extends Plugin {
   }
 
   sync() {
+    // 原生小地图替换：先把桥接器对齐到当前视图，再决定面板显隐
+    this.safe("nativeBridge", () => this.syncBridges());
     // 侧边栏开合会改变画布尺寸：把每个面板的视口缓存清掉，下一帧按新尺寸重算
     for (const p of this.panels.values()) {
       p._st = null;
@@ -261,7 +268,7 @@ export default class ExcalidrawMinimapPlugin extends Plugin {
       p._layerDirty = true;
       p._followAt = performance.now(); // 刚重算过，别立刻触发"跟随回正"，否则地图会闪一下
     }
-    if (this.settings.navigatorEnabled === false) {
+    if (this.settings.replaceMinimap === false) {
       for (const panel of this.panels.values()) panel.unmount();
       this.panels.clear();
       return;
@@ -327,18 +334,91 @@ export default class ExcalidrawMinimapPlugin extends Plugin {
       if (!live.has(key)) this.leafState.delete(key);
     }
 
+    this.safe("native", () => this.syncNativeButtons());
     this.safe("tick", () => this.tickAll());
   }
 
+  /** 绑定/解绑“原生小地图按钮 → 本插件面板”的桥接器。 */
+  syncBridges() {
+    let leaves = [];
+    try {
+      leaves = this.app.workspace.getLeavesOfType(EXCALIDRAW_VIEW) || [];
+    } catch (err) {
+      leaves = [];
+    }
+    const live = new Set(leaves);
+    const replace = this.settings.replaceMinimap !== false;
+
+    for (const [leaf, bridge] of Array.from(this.bridges.entries())) {
+      const view = leaf && leaf.view;
+      if (!replace || !live.has(leaf) || !view || bridge.view !== view || !view.containerEl) {
+        try { bridge.detach(); } catch (err) { /* ignore */ }
+        this.bridges.delete(leaf);
+      }
+    }
+    if (!replace) return;
+
+    for (const leaf of leaves) {
+      const view = leaf.view;
+      if (!view || !view.containerEl) continue;
+      let bridge = this.bridges.get(leaf);
+      if (!bridge || bridge.view !== view) {
+        if (bridge) { try { bridge.detach(); } catch (err) { /* ignore */ } }
+        bridge = new NativeMinimapBridge(this, leaf);
+        this.bridges.set(leaf, bridge);
+        try { bridge.attach(); } catch (err) { /* ignore */ }
+      } else {
+        try { bridge.sync(); } catch (err) { /* ignore */ }
+      }
+    }
+  }
+
+  syncNativeButtons() {
+    for (const bridge of this.bridges.values()) {
+      try { bridge.sync(); } catch (err) { /* ignore */ }
+    }
+  }
+
+  /** 设置页切换“替换自带小地图”后立即生效。 */
+  applyReplaceMinimap() {
+    this.safe("nativeBridge", () => this.syncBridges());
+    this.safe("navigator", () => this.sync());
+  }
+
+  /** 面板当前是否真的显示着（给左下角按钮的选中态用）。 */
+  isPanelVisible(leaf) {
+    if (!leaf || this.settings.replaceMinimap === false) return false;
+    if (!this.shouldShow(leaf)) return false;
+    const panel = this.panels.get(leaf);
+    return !!(panel && panel.el && panel.el.isConnected);
+  }
+
   toggleActive() {
-    const leaf = this.activeLeaf();    const view = leaf && leaf.view;
+    const leaf = this.activeLeaf();
+    const view = leaf && leaf.view;
     if (!view || !view.getViewType || view.getViewType() !== EXCALIDRAW_VIEW) {
       new Notice("请先打开一张 Excalidraw 画布");
       return;
     }
+    if (this.settings.replaceMinimap === false) {
+      // 总开关关着时，点插件自己的图标/命令 = 先启用导航小地图
+      this.settings.replaceMinimap = true;
+      this.leafState.set(leaf, "show");
+      this.saveSettings();
+      this.applyReplaceMinimap();
+      return;
+    }
+    this.toggleLeaf(leaf);
+  }
+
+  /** 指定画布 leaf 的面板开关（左下角原生按钮和命令都走这里）。 */
+  toggleLeaf(leaf) {
+    const view = leaf && leaf.view;
+    if (!view || !view.getViewType || view.getViewType() !== EXCALIDRAW_VIEW) return;
     const showing = this.shouldShow(leaf);
     this.leafState.set(leaf, showing ? "hide" : "show");
     this.safe("navigator", () => this.sync());
+    this.safe("native", () => this.syncNativeButtons());
   }
 
   /* --------------------------------------------------------- 轮询 */
@@ -364,7 +444,7 @@ export default class ExcalidrawMinimapPlugin extends Plugin {
   }
 
   tickAll() {
-    if (this.settings.navigatorEnabled === false) return;
+    if (this.settings.replaceMinimap === false) return;
     // 兜底收敛：活动画布没有面板（或面板被重建掉了）就补挂，最多每 250ms 检查一次
     try {
       const leaf = this.app.workspace.activeLeaf;
@@ -391,6 +471,7 @@ export default class ExcalidrawMinimapPlugin extends Plugin {
         console.error("[excalidraw-minimap] 绘制失败", err);
       }
     }
+    this.safe("native", () => this.syncNativeButtons());
     this.checkViewportCalibration();
   }
 

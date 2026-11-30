@@ -1802,8 +1802,8 @@ var MinimapPanel = class {
 // src/settings.js
 var import_obsidian = require("obsidian");
 var DEFAULT_SETTINGS = {
-  /* 导航器 */
-  navigatorEnabled: true,
+  /* 导航器（总开关：开启即显示本插件小地图并替换 Excalidraw 自带） */
+  replaceMinimap: true,
   autoShow: true,
   corner: "br",
   freeLeft: null,
@@ -1868,15 +1868,16 @@ var MinimapSettingTab = class extends import_obsidian.PluginSettingTab {
       });
     });
     containerEl.createEl("h3", { text: L("\u5E38\u7528", "General") });
-    new import_obsidian.Setting(containerEl).setName(L("\u663E\u793A\u5BFC\u822A\u5C0F\u5730\u56FE", "Show navigator minimap")).setDesc(
+    new import_obsidian.Setting(containerEl).setName(L("\u5F00\u542F\u5BFC\u822A\u5C0F\u5730\u56FE\uFF08\u66FF\u6362 Excalidraw \u81EA\u5E26\uFF09", "Enable navigator minimap (replace Excalidraw's)")).setDesc(
       L(
-        "\u5728 Excalidraw \u753B\u5E03\u89D2\u843D\u663E\u793A\u7F29\u7565\u5730\u56FE\uFF1B\u5173\u6389\u540E\u4E0D\u6302\u9762\u677F\u3001\u4E0D\u8F6E\u8BE2\u3002",
-        "Show a thumbnail of the whole drawing in the canvas corner. Turning it off unmounts the panel and stops polling."
+        "\u5F00\u542F\u540E\u663E\u793A\u672C\u63D2\u4EF6\u7684\u5BFC\u822A\u5C0F\u5730\u56FE\uFF0C\u5DE6\u4E0B\u89D2\u90A3\u4E2A\u539F\u751F\u5C0F\u5730\u56FE\u6309\u94AE\u6539\u4E3A\u5F00\u5173\u5B83\uFF0CExcalidraw \u81EA\u5E26\u7684\u5C0F\u5730\u56FE\u4F1A\u88AB\u9690\u85CF\u3001\u4E5F\u4E0D\u4F1A\u518D\u6E32\u67D3\u3002\u5173\u95ED\u5219\u6062\u590D\u539F\u751F\u5C0F\u5730\u56FE\uFF0C\u5E76\u505C\u7528\u672C\u63D2\u4EF6\u7684\u5C0F\u5730\u56FE\u3002",
+        "When on, this plugin's navigator is shown and the native minimap button in the bottom-left controls it; Excalidraw's own minimap is hidden and no longer rendered. Turn it off to restore the native minimap and disable this plugin's minimap."
       )
     ).addToggle(
-      (t) => t.setValue(s.navigatorEnabled !== false).onChange(async (v) => {
-        s.navigatorEnabled = v;
+      (t) => t.setValue(s.replaceMinimap !== false).onChange(async (v) => {
+        s.replaceMinimap = v;
         await this.plugin.saveSettingsAndSync();
+        this.plugin.applyReplaceMinimap();
       })
     );
     new import_obsidian.Setting(containerEl).setName(L("\u7F29\u653E\u951A\u70B9\u56FA\u5B9A\u5728\u753B\u5E03\u4E2D\u5FC3", "Lock zoom anchor to canvas center")).setDesc(
@@ -2935,6 +2936,119 @@ var FocusHelper = class {
   }
 };
 
+// src/nativemap.js
+var NativeMinimapBridge = class {
+  constructor(plugin, leaf) {
+    this.plugin = plugin;
+    this.leaf = leaf;
+    this.view = leaf && leaf.view;
+    this._click = null;
+  }
+  get container() {
+    return this.view && this.view.containerEl;
+  }
+  button() {
+    const el = this.container;
+    if (!el) return null;
+    return el.querySelector('[data-testid="button-minimap"]') || el.querySelector(".minimap-toggle-button");
+  }
+  attach() {
+    const el = this.container;
+    if (!el) return;
+    el.classList.add("emm-replace-minimap");
+    if (!this._click) {
+      this._click = (ev) => this._onClick(ev);
+      el.addEventListener("click", this._click, true);
+    }
+    if (!this._observer && typeof MutationObserver === "function") {
+      this._observer = new MutationObserver(() => this._scheduleButtonSync());
+      this._observer.observe(el, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ["class", "aria-pressed"]
+      });
+    }
+    this.forceOff();
+    this.sync();
+  }
+  detach() {
+    const el = this.container;
+    if (this._observer) {
+      try {
+        this._observer.disconnect();
+      } catch (err) {
+      }
+      this._observer = null;
+    }
+    if (this._raf) {
+      cancelAnimationFrame(this._raf);
+      this._raf = 0;
+    }
+    if (el) {
+      el.classList.remove("emm-replace-minimap");
+      if (this._click) {
+        el.removeEventListener("click", this._click, true);
+        this._click = null;
+      }
+    }
+    const btn = this.button();
+    if (btn) {
+      btn.classList.remove("ToolIcon--checked");
+      btn.setAttribute("aria-pressed", "false");
+    }
+  }
+  /** React 重新渲染会重写按钮的 class，这里下一帧把选中态补回去。 */
+  _scheduleButtonSync() {
+    if (this._raf) return;
+    this._raf = requestAnimationFrame(() => {
+      this._raf = 0;
+      this.syncButton();
+    });
+  }
+  syncButton() {
+    const btn = this.button();
+    if (!btn) return;
+    const on = this.plugin.isPanelVisible(this.leaf);
+    if (btn.classList.contains("ToolIcon--checked") !== on) {
+      btn.classList.toggle("ToolIcon--checked", on);
+    }
+    const pressed = on ? "true" : "false";
+    if (btn.getAttribute("aria-pressed") !== pressed) btn.setAttribute("aria-pressed", pressed);
+  }
+  /** 原生小地图不允许打开；即使通过命令面板/右键菜单打开，也立刻压回去。 */
+  forceOff() {
+    const api = this.view && this.view.excalidrawAPI;
+    if (!api || typeof api.getAppState !== "function") return;
+    try {
+      const st = api.getAppState();
+      if (st && st.minimapEnabled) {
+        api.updateScene({ appState: { minimapEnabled: false }, captureUpdate: "NEVER" });
+      }
+    } catch (err) {
+    }
+  }
+  _onClick(ev) {
+    const target = ev.target;
+    const btn = target && target.closest ? target.closest('[data-testid="button-minimap"]') : null;
+    if (!btn) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+    this.plugin.toggleLeaf(this.leaf);
+    this.forceOff();
+    this.sync();
+  }
+  /** 按钮的选中态跟随本插件面板的显示状态。 */
+  sync() {
+    const el = this.container;
+    if (!el || !el.isConnected) return;
+    el.classList.add("emm-replace-minimap");
+    this.forceOff();
+    this.syncButton();
+  }
+};
+
 // src/main.js
 var EXCALIDRAW_VIEW = "excalidraw";
 var ExcalidrawMinimapPlugin = class extends import_obsidian2.Plugin {
@@ -2945,12 +3059,13 @@ var ExcalidrawMinimapPlugin = class extends import_obsidian2.Plugin {
       try {
         const raw = await this.app.vault.adapter.read(".obsidian/plugins/excalidraw-minimap/data.json");
         const legacy = JSON.parse(raw);
-        this.settings = Object.assign({}, DEFAULT_SETTINGS, legacy, { navigatorEnabled: true });
+        this.settings = Object.assign({}, DEFAULT_SETTINGS, legacy);
       } catch (err) {
       }
     }
     this.panels = /* @__PURE__ */ new Map();
     this.pending = /* @__PURE__ */ new Map();
+    this.bridges = /* @__PURE__ */ new Map();
     this.leafState = /* @__PURE__ */ new Map();
     this.panMethod = "updateScene";
     this._verify = null;
@@ -3039,6 +3154,13 @@ var ExcalidrawMinimapPlugin = class extends import_obsidian2.Plugin {
       }
     }
     if (this.smooth) this.smooth.stop();
+    for (const bridge of this.bridges.values()) {
+      try {
+        bridge.detach();
+      } catch (err) {
+      }
+    }
+    this.bridges.clear();
     for (const panel of this.panels.values()) panel.unmount();
     this.panels.clear();
   }
@@ -3150,13 +3272,14 @@ var ExcalidrawMinimapPlugin = class extends import_obsidian2.Plugin {
       if (n === 5) {
         this._moduleErrors[name] = String(err && (err.message || err));
         if (name === "smooth" && this.smooth) this.smooth.enabled = false;
-        if (name === "navigator") this.settings.navigatorEnabled = false;
+        if (name === "navigator") this.settings.replaceMinimap = false;
         new import_obsidian2.Notice("Excali \u753B\u5E03\u4F18\u5316\uFF1A" + name + " \u8FDE\u7EED\u51FA\u9519\uFF0C\u5DF2\u81EA\u52A8\u505C\u7528");
       }
       return fallback;
     }
   }
   sync() {
+    this.safe("nativeBridge", () => this.syncBridges());
     for (const p of this.panels.values()) {
       p._st = null;
       p._vw = 0;
@@ -3165,7 +3288,7 @@ var ExcalidrawMinimapPlugin = class extends import_obsidian2.Plugin {
       p._layerDirty = true;
       p._followAt = performance.now();
     }
-    if (this.settings.navigatorEnabled === false) {
+    if (this.settings.replaceMinimap === false) {
       for (const panel of this.panels.values()) panel.unmount();
       this.panels.clear();
       return;
@@ -3218,7 +3341,74 @@ var ExcalidrawMinimapPlugin = class extends import_obsidian2.Plugin {
     for (const key of Array.from(this.leafState.keys())) {
       if (!live.has(key)) this.leafState.delete(key);
     }
+    this.safe("native", () => this.syncNativeButtons());
     this.safe("tick", () => this.tickAll());
+  }
+  /** 绑定/解绑“原生小地图按钮 → 本插件面板”的桥接器。 */
+  syncBridges() {
+    let leaves = [];
+    try {
+      leaves = this.app.workspace.getLeavesOfType(EXCALIDRAW_VIEW) || [];
+    } catch (err) {
+      leaves = [];
+    }
+    const live = new Set(leaves);
+    const replace = this.settings.replaceMinimap !== false;
+    for (const [leaf, bridge] of Array.from(this.bridges.entries())) {
+      const view = leaf && leaf.view;
+      if (!replace || !live.has(leaf) || !view || bridge.view !== view || !view.containerEl) {
+        try {
+          bridge.detach();
+        } catch (err) {
+        }
+        this.bridges.delete(leaf);
+      }
+    }
+    if (!replace) return;
+    for (const leaf of leaves) {
+      const view = leaf.view;
+      if (!view || !view.containerEl) continue;
+      let bridge = this.bridges.get(leaf);
+      if (!bridge || bridge.view !== view) {
+        if (bridge) {
+          try {
+            bridge.detach();
+          } catch (err) {
+          }
+        }
+        bridge = new NativeMinimapBridge(this, leaf);
+        this.bridges.set(leaf, bridge);
+        try {
+          bridge.attach();
+        } catch (err) {
+        }
+      } else {
+        try {
+          bridge.sync();
+        } catch (err) {
+        }
+      }
+    }
+  }
+  syncNativeButtons() {
+    for (const bridge of this.bridges.values()) {
+      try {
+        bridge.sync();
+      } catch (err) {
+      }
+    }
+  }
+  /** 设置页切换“替换自带小地图”后立即生效。 */
+  applyReplaceMinimap() {
+    this.safe("nativeBridge", () => this.syncBridges());
+    this.safe("navigator", () => this.sync());
+  }
+  /** 面板当前是否真的显示着（给左下角按钮的选中态用）。 */
+  isPanelVisible(leaf) {
+    if (!leaf || this.settings.replaceMinimap === false) return false;
+    if (!this.shouldShow(leaf)) return false;
+    const panel = this.panels.get(leaf);
+    return !!(panel && panel.el && panel.el.isConnected);
   }
   toggleActive() {
     const leaf = this.activeLeaf();
@@ -3227,9 +3417,23 @@ var ExcalidrawMinimapPlugin = class extends import_obsidian2.Plugin {
       new import_obsidian2.Notice("\u8BF7\u5148\u6253\u5F00\u4E00\u5F20 Excalidraw \u753B\u5E03");
       return;
     }
+    if (this.settings.replaceMinimap === false) {
+      this.settings.replaceMinimap = true;
+      this.leafState.set(leaf, "show");
+      this.saveSettings();
+      this.applyReplaceMinimap();
+      return;
+    }
+    this.toggleLeaf(leaf);
+  }
+  /** 指定画布 leaf 的面板开关（左下角原生按钮和命令都走这里）。 */
+  toggleLeaf(leaf) {
+    const view = leaf && leaf.view;
+    if (!view || !view.getViewType || view.getViewType() !== EXCALIDRAW_VIEW) return;
     const showing = this.shouldShow(leaf);
     this.leafState.set(leaf, showing ? "hide" : "show");
     this.safe("navigator", () => this.sync());
+    this.safe("native", () => this.syncNativeButtons());
   }
   /* --------------------------------------------------------- 轮询 */
   scheduleTick() {
@@ -3251,7 +3455,7 @@ var ExcalidrawMinimapPlugin = class extends import_obsidian2.Plugin {
     }, delay);
   }
   tickAll() {
-    if (this.settings.navigatorEnabled === false) return;
+    if (this.settings.replaceMinimap === false) return;
     try {
       const leaf = this.app.workspace.activeLeaf;
       const v = leaf && leaf.view;
@@ -3275,6 +3479,7 @@ var ExcalidrawMinimapPlugin = class extends import_obsidian2.Plugin {
         console.error("[excalidraw-minimap] \u7ED8\u5236\u5931\u8D25", err);
       }
     }
+    this.safe("native", () => this.syncNativeButtons());
     this.checkViewportCalibration();
   }
   /* --------------------------------------------------------- 视口操作 */

@@ -76,7 +76,7 @@ Panel: drag the three dots to move · drag the bottom-right corner to resize · 
 ## Settings / 设置
 
 **English**
-- Show navigator minimap
+- Navigator minimap (default on, replaces Excalidraw's native minimap): the bottom-left minimap button toggles this plugin's panel; turning it off restores the native minimap
 - Lock zoom anchor to canvas center (off = follow cursor)
 - Smooth zoom (freeze rendering)
 - Suppress Excalidraw "Show hint"
@@ -84,7 +84,7 @@ Panel: drag the three dots to move · drag the bottom-right corner to resize · 
 - Advanced: minimap refresh interval, global shortcuts (Ctrl± zooms the canvas or a zoomable view such as PDF; Alt+arrows scroll other views like a wheel), reset all settings, check for updates
 
 **中文**
-- 显示导航小地图
+- 导航小地图（默认开，替换 Excalidraw 自带）：左下角的小地图按钮开关本插件面板；关闭则恢复原生小地图
 - 缩放锚点固定在画布中心（关闭则跟随光标）
 - 顺滑缩放（冻结渲染）
 - 关闭画布提示（Show hint）
