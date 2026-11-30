@@ -61,7 +61,12 @@ export class SmoothZoom {
     this.plugin.registerDomEvent(window, "pointermove", (ev) => this.onPointerMove(ev), { capture: true });
     this.plugin.registerDomEvent(window, "pointerup", (ev) => this.onPointerUp(ev), { capture: true });
     this.plugin.registerEvent(this.app.workspace.on("active-leaf-change", () => this.commit()));
-    this.plugin.registerEvent(this.app.workspace.on("layout-change", () => this.commit()));
+    // 侧边栏开合/布局变化时不要立刻提交（否则缩放中途会闪一帧真实画布、还会“停一下”）；
+    // 保持冻结，只把裁剪框和锚点跟着新布局重算。
+    this.plugin.registerEvent(this.app.workspace.on("layout-change", () => {
+      if (this.session) this.refreshLayout();
+      else this.commit();
+    }));
 
     this.plugin.addCommand({
       id: "toggle-smooth-zoom",
@@ -171,6 +176,8 @@ export class SmoothZoom {
       ay: (ev && this._anchorCenter === false) ? ev.clientY - rect.top : rect.height / 2,
       startClientX: ev ? ev.clientX : 0,
       startClientY: ev ? ev.clientY : 0,
+      lastClientX: ev ? ev.clientX : null,
+      lastClientY: ev ? ev.clientY : null,
     };
 
     this.mountOverlay();
@@ -273,11 +280,10 @@ export class SmoothZoom {
       holder.width = cv.width;
       holder.height = cv.height;
       holder.getContext("2d").drawImage(cv, 0, 0);
-      holder.style.cssText = "position:absolute;left:0;top:0;transform-origin:0 0;visibility:hidden;";
+      holder.style.cssText = "position:absolute;left:0;top:0;transform-origin:0 0;";
       holder.style.width = cv.width + "px";
       holder.style.height = cv.height + "px";
       if (cur.clip && cur.overlay) cur.clip.insertBefore(holder, cur.overlay);
-      requestAnimationFrame(() => { try { holder.style.visibility = ""; } catch (err) { /* ignore */ } });
       cur.underlayEl = holder;
       this.positionUnderlay();
     }, 40);
@@ -348,25 +354,52 @@ export class SmoothZoom {
 
 
 
-  /** 侧边栏开合会改变画布的位置/宽度，缩放锚点必须按当前画布重新取。 */
-  refreshZoomAnchor(ev) {
+  /** 侧边栏开合时只更新布局缓存，不结束冻结。 */
+  refreshLayout() {
     const s = this.session;
     if (!s || !s.base) return;
     let br;
     try { br = s.base.getBoundingClientRect(); } catch (err) { return; }
     if (br.width < 20 || br.height < 20) return;
-    if (this.settings.centerAnchor !== false) {
-      s.ax = br.width / 2;
-      s.ay = br.height / 2;
-    } else if (ev) {
-      s.ax = ev.clientX - br.left;
-      s.ay = ev.clientY - br.top;
-    }
+    s.rect = br;
     try {
       const st = s.api.getAppState();
       s.offL = Number(st.offsetLeft) || 0;
       s.offT = Number(st.offsetTop) || 0;
     } catch (err) { /* ignore */ }
+    if (s.clip) {
+      const host = s.base.parentElement || document.body;
+      const hr = host.getBoundingClientRect();
+      s.clip.style.left = Math.round(br.left - hr.left) + "px";
+      s.clip.style.top = Math.round(br.top - hr.top) + "px";
+      s.clip.style.width = Math.round(br.width) + "px";
+      s.clip.style.height = Math.round(br.height) + "px";
+    }
+    if (this.settings.centerAnchor !== false) {
+      s.ax = br.width / 2;
+      s.ay = br.height / 2;
+    } else if (s.lastClientX != null) {
+      s.ax = s.lastClientX - br.left;
+      s.ay = s.lastClientY - br.top;
+    }
+    this.applyTransform();
+  }
+
+  /** 侧边栏开合会改变画布的位置/宽度，缩放锚点必须按当前画布重新取。 */
+  refreshZoomAnchor(ev) {
+    const s = this.session;
+    if (!s || !s.rect) return;
+    if (ev) {
+      s.lastClientX = ev.clientX;
+      s.lastClientY = ev.clientY;
+    }
+    if (this.settings.centerAnchor !== false) {
+      s.ax = s.rect.width / 2;
+      s.ay = s.rect.height / 2;
+    } else if (s.lastClientX != null) {
+      s.ax = s.lastClientX - s.rect.left;
+      s.ay = s.lastClientY - s.rect.top;
+    }
   }
 
   onWheel(ev) {
