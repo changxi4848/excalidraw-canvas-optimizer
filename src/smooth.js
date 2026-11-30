@@ -262,7 +262,7 @@ export class SmoothZoom {
       const scale = Math.min(maxPx / b.width, maxPx / b.height, s.zoom0);
       let cv = null;
       try {
-        cv = buildUnderlay(els, b, scale, cur.api.getAppState().viewBackgroundColor || "#ffffff", this.imgCache);
+        cv = buildUnderlay(els, b, scale, cur.api.getAppState().viewBackgroundColor || "#ffffff", this.imgCache, s.zoom || 1);
       } catch (err) {
         console.warn("[smooth-zoom] underlay failed", err);
         return;
@@ -333,7 +333,15 @@ export class SmoothZoom {
 
   armWatchdog() {
     if (this.watchdog) clearTimeout(this.watchdog);
-    this.watchdog = setTimeout(() => this.commit(), WATCHDOG_MS);
+    this.watchdog = setTimeout(() => {
+      this.watchdog = null;
+      // 手还按在画布上（拖动/平移中）绝不能自动提交，否则长拖会“自己停下”
+      if (this.dragging) {
+        this.armWatchdog();
+        return;
+      }
+      this.commit();
+    }, WATCHDOG_MS);
   }
 
   /* ------------------------------------------------------------ 交互 */
@@ -726,6 +734,12 @@ export class SmoothZoom {
     if (!s || s.mode !== "pan" || !this.dragging || this.dragging.id !== ev.pointerId) return;
     ev.preventDefault();
     ev.stopPropagation();
+    // 拖动期间不要走“停手提交”的计时器；提交只由 pointerup 触发
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+    this.armWatchdog();
     if (s.clip) s.clip.style.cursor = "grabbing";
     s.scrollX = s.scrollX0 + (ev.clientX - s.startClientX) / s.zoom0;
     s.scrollY = s.scrollY0 + (ev.clientY - s.startClientY) / s.zoom0;
@@ -829,7 +843,7 @@ function sceneBounds(els) {
   return { x: x1, y: y1, width: Math.max(x2 - x1, 1), height: Math.max(y2 - y1, 1) };
 }
 
-function buildUnderlay(els, cover, scale, paper, images) {
+function buildUnderlay(els, cover, scale, paper, images, zoom) {
   const cw = Math.max(1, Math.round(cover.width * scale));
   const ch = Math.max(1, Math.round(cover.height * scale));
   const cv = document.createElement("canvas");
@@ -839,11 +853,14 @@ function buildUnderlay(els, cover, scale, paper, images) {
   ctx.fillRect(0, 0, cw, ch);
   const tx = -cover.x * scale, ty = -cover.y * scale;
   const S = (v) => v * scale;
+  // 底图是低分辨率的，位图里 0.x px 的线放大后会发虚/发细；
+  // 按“屏幕至少 1px”反推最小线宽，保证新拖进来的区域线条和冻结区一致。
+  const minW = Math.max(0.7, (1.0 * scale) / Math.max(0.08, zoom || 1));
 
   ctx.save();
   ctx.setLineDash([Math.max(3, 6 * scale), Math.max(2, 4 * scale)]);
   ctx.strokeStyle = "rgba(127,137,150,0.85)";
-  ctx.lineWidth = Math.max(0.6, 1.2 * scale);
+  ctx.lineWidth = Math.max(0.8, 1.2 * scale, minW);
   for (const el of els) {
     if (!el || el.isDeleted || el.type !== "frame") continue;
     ctx.strokeRect(S(el.x || 0) + tx, S(el.y || 0) + ty, Math.max(S(el.width || 0), 1), Math.max(S(el.height || 0), 1));
@@ -862,7 +879,7 @@ function buildUnderlay(els, cover, scale, paper, images) {
       if (!Array.isArray(pts) || pts.length < 2) continue;
       const step = Math.max(1, Math.ceil(pts.length / 40));
       ctx.strokeStyle = el.strokeColor || "#1e1e1e";
-      ctx.lineWidth = Math.max(0.35, (Number(el.strokeWidth) || 2) * scale);
+      ctx.lineWidth = Math.max(0.9, (Number(el.strokeWidth) || 2) * scale, minW);
       ctx.lineJoin = "round";
       ctx.beginPath();
       for (let i = 0; i < pts.length; i += step) {
@@ -892,7 +909,7 @@ function buildUnderlay(els, cover, scale, paper, images) {
       if (size < 4) {
         ctx.fillStyle = el.strokeColor || "#1e1e1e";
         ctx.globalAlpha = 0.5;
-        for (let i = 0; i < tl.length; i += 1) ctx.fillRect(L, T + size * 1.25 * (i + 0.5), W, 0.8);
+        for (let i = 0; i < tl.length; i += 1) ctx.fillRect(L, T + size * 1.25 * (i + 0.5), W, Math.max(0.8, minW));
         ctx.globalAlpha = 1;
         continue;
       }
@@ -932,7 +949,7 @@ function buildUnderlay(els, cover, scale, paper, images) {
     if (el.strokeColor && el.strokeColor !== "transparent") {
       path();
       ctx.strokeStyle = el.strokeColor;
-      ctx.lineWidth = Math.max(0.35, (Number(el.strokeWidth) || 2) * scale);
+      ctx.lineWidth = Math.max(0.9, (Number(el.strokeWidth) || 2) * scale, minW);
       ctx.stroke();
     }
   }

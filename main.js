@@ -1345,6 +1345,13 @@ var MinimapPanel = class {
     const panelRect = this.el.getBoundingClientRect();
     const left = panelRect.left - hostRect.left;
     const top = panelRect.top - hostRect.top;
+    const s = this.settings;
+    if (s.edgeSnap === false) {
+      s.freeLeft = Math.max(0, Math.round(left));
+      s.freeTop = Math.max(0, Math.round(top));
+      this.applyLayout();
+      return;
+    }
     const right = hostRect.width - left - panelRect.width;
     const bottom = hostRect.height - top - panelRect.height - this._statusInset;
     const options = [
@@ -1353,7 +1360,6 @@ var MinimapPanel = class {
       ["tr", Math.hypot(right, top), right, top],
       ["tl", Math.hypot(left, top), left, top]
     ].sort((a, b) => a[1] - b[1]);
-    const s = this.settings;
     const [corner, distance] = options[0];
     if (distance <= SNAP_DISTANCE) {
       s.corner = corner;
@@ -1812,6 +1818,7 @@ var DEFAULT_SETTINGS = {
   height: 210,
   padding: 0,
   innerPadding: 6,
+  edgeSnap: true,
   opacity: 0.95,
   tickMs: 250,
   showViewport: true,
@@ -1878,6 +1885,17 @@ var MinimapSettingTab = class extends import_obsidian.PluginSettingTab {
         s.replaceMinimap = v;
         await this.plugin.saveSettingsAndSync();
         this.plugin.applyReplaceMinimap();
+      })
+    );
+    new import_obsidian.Setting(containerEl).setName(L("\u62D6\u52A8\u9762\u677F\u65F6\u5438\u9644\u8FB9\u7F18", "Snap panel to canvas edges")).setDesc(
+      L(
+        "\u5F00\u542F\u540E\uFF0C\u628A\u9762\u677F\u62D6\u5230\u753B\u5E03\u89D2\u843D\u9644\u8FD1\u4F1A\u81EA\u52A8\u5438\u9644\u5E76\u505C\u9760\uFF1B\u5173\u95ED\u540E\u62D6\u5230\u54EA\u5C31\u505C\u5728\u54EA\uFF0C\u65B9\u4FBF\u628A\u9762\u677F\u653E\u5728\u4EFB\u610F\u4F4D\u7F6E\u3002",
+        "When on, the panel snaps and docks when dragged near a canvas corner. Turn it off to leave the panel wherever you drop it."
+      )
+    ).addToggle(
+      (t) => t.setValue(s.edgeSnap !== false).onChange(async (v) => {
+        s.edgeSnap = v;
+        await this.plugin.saveSettingsAndSync();
       })
     );
     new import_obsidian.Setting(containerEl).setName(L("\u7F29\u653E\u951A\u70B9\u56FA\u5B9A\u5728\u753B\u5E03\u4E2D\u5FC3", "Lock zoom anchor to canvas center")).setDesc(
@@ -2275,7 +2293,7 @@ var SmoothZoom = class {
       const scale = Math.min(maxPx / b.width, maxPx / b.height, s.zoom0);
       let cv = null;
       try {
-        cv = buildUnderlay(els, b, scale, cur.api.getAppState().viewBackgroundColor || "#ffffff", this.imgCache);
+        cv = buildUnderlay(els, b, scale, cur.api.getAppState().viewBackgroundColor || "#ffffff", this.imgCache, s.zoom || 1);
       } catch (err) {
         console.warn("[smooth-zoom] underlay failed", err);
         return;
@@ -2352,7 +2370,14 @@ var SmoothZoom = class {
   }
   armWatchdog() {
     if (this.watchdog) clearTimeout(this.watchdog);
-    this.watchdog = setTimeout(() => this.commit(), WATCHDOG_MS);
+    this.watchdog = setTimeout(() => {
+      this.watchdog = null;
+      if (this.dragging) {
+        this.armWatchdog();
+        return;
+      }
+      this.commit();
+    }, WATCHDOG_MS);
   }
   /* ------------------------------------------------------------ 交互 */
   onWheel(ev) {
@@ -2718,6 +2743,11 @@ var SmoothZoom = class {
     if (!s || s.mode !== "pan" || !this.dragging || this.dragging.id !== ev.pointerId) return;
     ev.preventDefault();
     ev.stopPropagation();
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+    this.armWatchdog();
     if (s.clip) s.clip.style.cursor = "grabbing";
     s.scrollX = s.scrollX0 + (ev.clientX - s.startClientX) / s.zoom0;
     s.scrollY = s.scrollY0 + (ev.clientY - s.startClientY) / s.zoom0;
@@ -2809,7 +2839,7 @@ function sceneBounds2(els) {
   if (!Number.isFinite(x1)) return null;
   return { x: x1, y: y1, width: Math.max(x2 - x1, 1), height: Math.max(y2 - y1, 1) };
 }
-function buildUnderlay(els, cover, scale, paper, images) {
+function buildUnderlay(els, cover, scale, paper, images, zoom) {
   const cw = Math.max(1, Math.round(cover.width * scale));
   const ch = Math.max(1, Math.round(cover.height * scale));
   const cv = document.createElement("canvas");
@@ -2820,10 +2850,11 @@ function buildUnderlay(els, cover, scale, paper, images) {
   ctx.fillRect(0, 0, cw, ch);
   const tx = -cover.x * scale, ty = -cover.y * scale;
   const S = (v) => v * scale;
+  const minW = Math.max(0.7, 1 * scale / Math.max(0.08, zoom || 1));
   ctx.save();
   ctx.setLineDash([Math.max(3, 6 * scale), Math.max(2, 4 * scale)]);
   ctx.strokeStyle = "rgba(127,137,150,0.85)";
-  ctx.lineWidth = Math.max(0.6, 1.2 * scale);
+  ctx.lineWidth = Math.max(0.8, 1.2 * scale, minW);
   for (const el of els) {
     if (!el || el.isDeleted || el.type !== "frame") continue;
     ctx.strokeRect(S(el.x || 0) + tx, S(el.y || 0) + ty, Math.max(S(el.width || 0), 1), Math.max(S(el.height || 0), 1));
@@ -2839,7 +2870,7 @@ function buildUnderlay(els, cover, scale, paper, images) {
       if (!Array.isArray(pts) || pts.length < 2) continue;
       const step = Math.max(1, Math.ceil(pts.length / 40));
       ctx.strokeStyle = el.strokeColor || "#1e1e1e";
-      ctx.lineWidth = Math.max(0.35, (Number(el.strokeWidth) || 2) * scale);
+      ctx.lineWidth = Math.max(0.9, (Number(el.strokeWidth) || 2) * scale, minW);
       ctx.lineJoin = "round";
       ctx.beginPath();
       for (let i = 0; i < pts.length; i += step) {
@@ -2871,7 +2902,7 @@ function buildUnderlay(els, cover, scale, paper, images) {
       if (size < 4) {
         ctx.fillStyle = el.strokeColor || "#1e1e1e";
         ctx.globalAlpha = 0.5;
-        for (let i = 0; i < tl.length; i += 1) ctx.fillRect(L, T + size * 1.25 * (i + 0.5), W, 0.8);
+        for (let i = 0; i < tl.length; i += 1) ctx.fillRect(L, T + size * 1.25 * (i + 0.5), W, Math.max(0.8, minW));
         ctx.globalAlpha = 1;
         continue;
       }
@@ -2918,7 +2949,7 @@ function buildUnderlay(els, cover, scale, paper, images) {
     if (el.strokeColor && el.strokeColor !== "transparent") {
       path();
       ctx.strokeStyle = el.strokeColor;
-      ctx.lineWidth = Math.max(0.35, (Number(el.strokeWidth) || 2) * scale);
+      ctx.lineWidth = Math.max(0.9, (Number(el.strokeWidth) || 2) * scale, minW);
       ctx.stroke();
     }
   }
@@ -3101,6 +3132,20 @@ var ExcalidrawMinimapPlugin = class extends import_obsidian2.Plugin {
       id: "fit-minimap-bounds",
       name: "\u5C0F\u5730\u56FE\uFF1A\u628A\u89C6\u53E3\u62C9\u56DE\u5168\u90E8\u5185\u5BB9",
       callback: () => this.fitViewport()
+    });
+    this.addCommand({
+      id: "toggle-shape-panel",
+      name: "\u5207\u6362\u5F62\u72B6\u9762\u677F\uFF08Tray \u6A21\u5F0F\u5DE6\u4E0B\u89D2\u201C\u7F16\u8F91\u201D\uFF09",
+      checkCallback: (checking) => {
+        const leaf = this.activeLeaf();
+        const view = leaf && leaf.view;
+        if (!view || !view.getViewType || view.getViewType() !== EXCALIDRAW_VIEW || !view.containerEl) return false;
+        const footer = view.containerEl.querySelector("footer.App-toolbar");
+        const btn = footer && footer.querySelector('button[aria-label="\u7F16\u8F91"]') || footer && footer.querySelector('button[aria-label="\u5F62\u72B6"]') || view.containerEl.querySelector('button[aria-label="\u7F16\u8F91"]') || view.containerEl.querySelector('button[aria-label="\u5F62\u72B6"]');
+        if (!btn) return false;
+        if (!checking) btn.click();
+        return true;
+      }
     });
     this.addSettingTab(new MinimapSettingTab(this.app, this));
     this.registerEvent(this.app.workspace.on("layout-change", () => this.scheduleSync()));

@@ -11,6 +11,7 @@ export const DEFAULT_SETTINGS = {
   height: 210,
   padding: 0,
   innerPadding: 6,
+  edgeSnap: true,
   opacity: 0.95,
   tickMs: 250,
   showViewport: true,
@@ -96,6 +97,21 @@ export class MinimapSettingTab extends PluginSettingTab {
           s.replaceMinimap = v;
           await this.plugin.saveSettingsAndSync();
           this.plugin.applyReplaceMinimap();
+        })
+      );
+
+    new Setting(containerEl)
+      .setName(L("拖动面板时吸附边缘", "Snap panel to canvas edges"))
+      .setDesc(
+        L(
+          "开启后，把面板拖到画布角落附近会自动吸附并停靠；关闭后拖到哪就停在哪，方便把面板放在任意位置。",
+          "When on, the panel snaps and docks when dragged near a canvas corner. Turn it off to leave the panel wherever you drop it."
+        )
+      )
+      .addToggle((t) =>
+        t.setValue(s.edgeSnap !== false).onChange(async (v) => {
+          s.edgeSnap = v;
+          await this.plugin.saveSettingsAndSync();
         })
       );
 

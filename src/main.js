@@ -73,6 +73,27 @@ export default class ExcalidrawMinimapPlugin extends Plugin {
       callback: () => this.fitViewport(),
     });
 
+    // Tray UI 模式左下角的“编辑”（形状面板）本身没有快捷键，也没有对应的 Obsidian 命令；
+    // 这里补一个命令，方便在 设置 → 快捷键 里给它绑键。
+    this.addCommand({
+      id: "toggle-shape-panel",
+      name: "切换形状面板（Tray 模式左下角“编辑”）",
+      checkCallback: (checking) => {
+        const leaf = this.activeLeaf();
+        const view = leaf && leaf.view;
+        if (!view || !view.getViewType || view.getViewType() !== EXCALIDRAW_VIEW || !view.containerEl) return false;
+        const footer = view.containerEl.querySelector("footer.App-toolbar");
+        const btn =
+          (footer && footer.querySelector('button[aria-label="编辑"]')) ||
+          (footer && footer.querySelector('button[aria-label="形状"]')) ||
+          view.containerEl.querySelector('button[aria-label="编辑"]') ||
+          view.containerEl.querySelector('button[aria-label="形状"]');
+        if (!btn) return false;
+        if (!checking) btn.click();
+        return true;
+      },
+    });
+
     this.addSettingTab(new MinimapSettingTab(this.app, this));
 
     this.registerEvent(this.app.workspace.on("layout-change", () => this.scheduleSync()));

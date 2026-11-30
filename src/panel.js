@@ -762,6 +762,14 @@ export class MinimapPanel {
     const panelRect = this.el.getBoundingClientRect();
     const left = panelRect.left - hostRect.left;
     const top = panelRect.top - hostRect.top;
+    const s = this.settings;
+    if (s.edgeSnap === false) {
+      // 关闭边缘吸附：拖到哪就停在哪，不再自动停靠到角落
+      s.freeLeft = Math.max(0, Math.round(left));
+      s.freeTop = Math.max(0, Math.round(top));
+      this.applyLayout();
+      return;
+    }
     const right = hostRect.width - left - panelRect.width;
     const bottom = hostRect.height - top - panelRect.height - this._statusInset;
     const options = [
@@ -771,7 +779,6 @@ export class MinimapPanel {
       ["tl", Math.hypot(left, top), left, top],
     ].sort((a, b) => a[1] - b[1]);
 
-    const s = this.settings;
     const [corner, distance] = options[0];
     if (distance <= SNAP_DISTANCE) {
       s.corner = corner;
