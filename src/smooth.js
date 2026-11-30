@@ -348,6 +348,27 @@ export class SmoothZoom {
 
 
 
+  /** 侧边栏开合会改变画布的位置/宽度，缩放锚点必须按当前画布重新取。 */
+  refreshZoomAnchor(ev) {
+    const s = this.session;
+    if (!s || !s.base) return;
+    let br;
+    try { br = s.base.getBoundingClientRect(); } catch (err) { return; }
+    if (br.width < 20 || br.height < 20) return;
+    if (this.settings.centerAnchor !== false) {
+      s.ax = br.width / 2;
+      s.ay = br.height / 2;
+    } else if (ev) {
+      s.ax = ev.clientX - br.left;
+      s.ay = ev.clientY - br.top;
+    }
+    try {
+      const st = s.api.getAppState();
+      s.offL = Number(st.offsetLeft) || 0;
+      s.offT = Number(st.offsetTop) || 0;
+    } catch (err) { /* ignore */ }
+  }
+
   onWheel(ev) {
     if (!this.enabled) return;
     if (ev.target && ev.target.closest && ev.target.closest(".emm-panel")) return; // 导航窗自己处理
@@ -366,6 +387,8 @@ export class SmoothZoom {
     ev.preventDefault();
     ev.stopPropagation();
 
+    // 侧边栏可能刚开合，按当前画布重新取中心
+    this.refreshZoomAnchor(ev);
     const st = api.getAppState();
     const offL = s.offL;
     const offT = s.offT;
@@ -559,11 +582,12 @@ export class SmoothZoom {
       }
       const s = this.session;
       if (!s) return;
+      this.refreshZoomAnchor(null);
       const st = api.getAppState();
-      const offL = Number(st.offsetLeft) || 0;
-      const offT = Number(st.offsetTop) || 0;
-      const ax = s.rect.width / 2;
-      const ay = s.rect.height / 2;
+      const offL = s.offL;
+      const offT = s.offT;
+      const ax = s.ax;
+      const ay = s.ay;
       const wx = (ax - offL) / s.zoom - s.scrollX;
       const wy = (ay - offT) / s.zoom - s.scrollY;
       let next = s.zoom;
