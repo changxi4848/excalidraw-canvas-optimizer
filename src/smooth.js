@@ -853,14 +853,20 @@ function buildUnderlay(els, cover, scale, paper, images, zoom) {
   ctx.fillRect(0, 0, cw, ch);
   const tx = -cover.x * scale, ty = -cover.y * scale;
   const S = (v) => v * scale;
-  // 底图是低分辨率的，位图里 0.x px 的线放大后会发虚/发细；
-  // 按“屏幕至少 1px”反推最小线宽，保证新拖进来的区域线条和冻结区一致。
-  const minW = Math.max(0.7, (1.0 * scale) / Math.max(0.08, zoom || 1));
+  // 以 90% 缩放为校准点：那里底图和真实画布的视觉粗细一致。
+  // 系数由分辨率(scale)、放大倍率(zoom)直接算出，不再用固定像素兜底。
+  const zRef = 0.9;
+  const z = Math.max(0.02, zoom || 1);
+  const widthFor = (nativePx, refFloor) => {
+    const wRef = Math.max(refFloor, nativePx, scale / zRef);
+    const w = nativePx + (wRef - nativePx) * (z / zRef);
+    return Math.max(0.35, Math.min(w, nativePx * 2.2 + 0.2));
+  };
 
   ctx.save();
   ctx.setLineDash([Math.max(3, 6 * scale), Math.max(2, 4 * scale)]);
   ctx.strokeStyle = "rgba(127,137,150,0.85)";
-  ctx.lineWidth = Math.max(0.8, 1.2 * scale, minW);
+  ctx.lineWidth = widthFor(1.2 * scale, 0.8);
   for (const el of els) {
     if (!el || el.isDeleted || el.type !== "frame") continue;
     ctx.strokeRect(S(el.x || 0) + tx, S(el.y || 0) + ty, Math.max(S(el.width || 0), 1), Math.max(S(el.height || 0), 1));
@@ -879,7 +885,7 @@ function buildUnderlay(els, cover, scale, paper, images, zoom) {
       if (!Array.isArray(pts) || pts.length < 2) continue;
       const step = Math.max(1, Math.ceil(pts.length / 40));
       ctx.strokeStyle = el.strokeColor || "#1e1e1e";
-      ctx.lineWidth = Math.max(0.9, (Number(el.strokeWidth) || 2) * scale, minW);
+      ctx.lineWidth = widthFor((Number(el.strokeWidth) || 2) * scale, 0.9);
       ctx.lineJoin = "round";
       ctx.beginPath();
       for (let i = 0; i < pts.length; i += step) {
@@ -909,7 +915,7 @@ function buildUnderlay(els, cover, scale, paper, images, zoom) {
       if (size < 4) {
         ctx.fillStyle = el.strokeColor || "#1e1e1e";
         ctx.globalAlpha = 0.5;
-        for (let i = 0; i < tl.length; i += 1) ctx.fillRect(L, T + size * 1.25 * (i + 0.5), W, Math.max(0.8, minW));
+        for (let i = 0; i < tl.length; i += 1) ctx.fillRect(L, T + size * 1.25 * (i + 0.5), W, widthFor(0.8 * scale, 0.8));
         ctx.globalAlpha = 1;
         continue;
       }
@@ -949,7 +955,7 @@ function buildUnderlay(els, cover, scale, paper, images, zoom) {
     if (el.strokeColor && el.strokeColor !== "transparent") {
       path();
       ctx.strokeStyle = el.strokeColor;
-      ctx.lineWidth = Math.max(0.9, (Number(el.strokeWidth) || 2) * scale, minW);
+      ctx.lineWidth = widthFor((Number(el.strokeWidth) || 2) * scale, 0.9);
       ctx.stroke();
     }
   }
