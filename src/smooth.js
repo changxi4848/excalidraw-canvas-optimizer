@@ -146,20 +146,6 @@ export class SmoothZoom {
       return false;
     }
 
-    // 安全阀：把快照缩到 4×4 再采样，避免在大画布上 getImageData（GPU 回读很贵）
-    try {
-      const probe = document.createElement("canvas");
-      probe.width = 4;
-      probe.height = 4;
-      const pg = probe.getContext("2d");
-      pg.drawImage(snap, 0, 0, 4, 4);
-      const data = pg.getImageData(0, 0, 4, 4).data;
-      let nonEmpty = 0;
-      for (let i = 3; i < data.length; i += 4) if (data[i] > 8) nonEmpty += 1;
-      if (nonEmpty === 0) return false;
-    } catch (err) {
-      return false;
-    }
     const zoom = reuse ? reuse.zoom0 : (st.zoom && st.zoom.value) || 1;
     const baseScrollX = reuse ? reuse.scrollX0 : st.scrollX;
     const baseScrollY = reuse ? reuse.scrollY0 : st.scrollY;
@@ -256,7 +242,7 @@ export class SmoothZoom {
       s.clip.style.width = Math.round(br.width) + "px";
       s.clip.style.height = Math.round(br.height) + "px";
     });
-    this.scheduleUnderlay();
+    this.tryIdleUnderlay() || this.scheduleUnderlay();
 
     for (const c of s.canvases) c.classList.add("esz-hidden");
     // frame 名字是 DOM 元素（div.frame-name），层级在我们之上，一起藏
@@ -264,6 +250,38 @@ export class SmoothZoom {
     for (const el of s.hiddenText) el.classList.add("esz-hidden");
   }
 
+
+  /** 把一张已渲染好的底图挂到当前 session。 */
+  mountUnderlayFrom(cv, cover, scale) {
+    const s = this.session;
+    if (!s || !cv || !s.clip || !s.overlay) return false;
+    const holder = document.createElement("canvas");
+    holder.width = cv.width;
+    holder.height = cv.height;
+    holder.getContext("2d").drawImage(cv, 0, 0);
+    holder.style.cssText = "position:absolute;left:0;top:0;transform-origin:0 0;";
+    holder.style.width = cv.width + "px";
+    holder.style.height = cv.height + "px";
+    s.clip.insertBefore(holder, s.overlay);
+    s.underlay = { cv, cover, scale };
+    s.underlayEl = holder;
+    this.positionUnderlay();
+    return true;
+  }
+
+  /** 手势开始优先复用空闲时预渲染的底图，避免起手时再画一遍。 */
+  tryIdleUnderlay() {
+    const s = this.session;
+    const idle = this._underlay;
+    if (!s || !idle || idle.view !== s.view) return false;
+    if (Math.abs(idle.zoom0 - s.zoom0) > 1e-3) return false;
+    let st;
+    try { st = s.api.getAppState(); } catch (err) { return false; }
+    if (idle.theme !== st.theme || idle.bg !== st.viewBackgroundColor) return false;
+    const els = s.api.getSceneElements() || [];
+    if (idle.key !== this.underlayKey(els)) return false;
+    return this.mountUnderlayFrom(idle.cv, idle.cover, idle.scale);
+  }
 
   /** 起手之后异步铺一张整图低清底图，专门用来显示"照片"之外的外围 */
   ensureImages(api) {
@@ -684,15 +702,20 @@ export class SmoothZoom {
     return els.length + ":" + sum;
   }
 
-  buildUnderlayNow(api) {
+  buildUnderlayNow(api, view) {
     const els = api.getSceneElements() || [];
     const b = sceneBounds(els);
     if (!b) return null;
-    const maxPx = 1500;
-    const scale = Math.min(maxPx / b.width, maxPx / b.height, 1);
     const st0 = api.getAppState();
-    const cv = buildUnderlay(els, b, scale, paperColor(st0, view), this.imgCache, 1, isDark(st0));
-    this._underlay = { cv, cover: b, scale, key: this.underlayKey(els) };
+    const zoom = (st0.zoom && st0.zoom.value) || 1;
+    const maxPx = 1500;
+    const scale = Math.min(maxPx / b.width, maxPx / b.height, zoom);
+    const cv = buildUnderlay(els, b, scale, paperColor(st0, view), this.imgCache, zoom, isDark(st0));
+    const key = this.underlayKey(els);
+    this._underlay = {
+      cv, cover: b, scale, key, view, zoom0: zoom,
+      theme: st0.theme, bg: st0.viewBackgroundColor, at: performance.now(),
+    };
     return this._underlay;
   }
 
@@ -741,9 +764,18 @@ export class SmoothZoom {
     try {
       const els = api.getSceneElements() || [];
       const key = this.underlayKey(els);
-      if (!this._underlay || this._underlay.key !== key) {
+      const theme = st.theme;
+      const bg = st.viewBackgroundColor;
+      const zoom = (st.zoom && st.zoom.value) || 1;
+      const stale = !this._underlay ||
+        this._underlay.key !== key ||
+        this._underlay.view !== view ||
+        Math.abs(this._underlay.zoom0 - zoom) > 1e-3 ||
+        this._underlay.theme !== theme ||
+        this._underlay.bg !== bg;
+      if (stale) {
         this.ensureImages(api);
-        this.buildUnderlayNow(api);
+        this.buildUnderlayNow(api, view);
       }
     } catch (err) {
       /* ignore */
