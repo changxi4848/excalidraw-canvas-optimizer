@@ -126,6 +126,7 @@ export class SmoothZoom {
     const idle = this._idleSnap;
     if (idle && idle.view === view && idle.at > (this._lastCommitAt || 0) && performance.now() - idle.at < 1500) reuse = idle;
     if (reuse) snap = reuse.snap;
+    const paper = reuse ? reuse.paper : paperColor(st, view);
     try {
       if (!snap) {
       let q = ((st.zoom && st.zoom.value) || 1) < 0.35 ? 0.5 : 1;
@@ -138,7 +139,7 @@ export class SmoothZoom {
       const sctx = snap.getContext("2d");
       // 透明背景时 canvas 像素是透明的，不补底色就会露出后面更黑的容器
       try {
-        sctx.fillStyle = paperColor(st, view);
+        sctx.fillStyle = paper;
         sctx.fillRect(0, 0, snap.width, snap.height);
       } catch (err) { /* ignore */ }
       sctx.drawImage(base, 0, 0, snap.width, snap.height);
@@ -158,6 +159,7 @@ export class SmoothZoom {
       canvases: cvs.all,
       rect,
       snap,
+      paper,
       zoom0: zoom,
       scrollX0: baseScrollX,
       scrollY0: baseScrollY,
@@ -330,7 +332,7 @@ export class SmoothZoom {
       let cv = null;
       try {
         const curSt = cur.api.getAppState();
-        cv = buildUnderlay(els, b, scale, paperColor(curSt, cur.view), this.imgCache, s.zoom || 1, isDark(curSt));
+        cv = buildUnderlay(els, b, scale, cur.paper || paperColor(curSt, cur.view), this.imgCache, s.zoom || 1, isDark(curSt));
       } catch (err) {
         console.warn("[smooth-zoom] underlay failed", err);
         return;
@@ -765,15 +767,16 @@ export class SmoothZoom {
       this._idleSnap.at = performance.now();
       return;
     }
+    const paper = paperColor(st, view);
     try {
       const ictx = c.getContext("2d");
-      ictx.fillStyle = paperColor(st, view);
+      ictx.fillStyle = paper;
       ictx.fillRect(0, 0, c.width, c.height);
       ictx.drawImage(base, 0, 0, c.width, c.height);
     } catch (err) {
       return;
     }
-    this._idleSnap = { snap: c, view, zoom0: zoom, scrollX0: st.scrollX, scrollY0: st.scrollY, at: performance.now() };
+    this._idleSnap = { snap: c, paper, view, zoom0: zoom, scrollX0: st.scrollX, scrollY0: st.scrollY, at: performance.now() };
     this._idleSnapKey = snapKey;
     // 同时把底图预备好，手势一来直接用
     try {

@@ -82,42 +82,6 @@ function firstOpaqueBackground(start) {
   return null;
 }
 var paperCache = /* @__PURE__ */ new WeakMap();
-function sampleCanvasPaper(view) {
-  const c = view && view.containerEl && view.containerEl.querySelector("canvas.excalidraw__canvas.static");
-  if (!c || !c.width || !c.height) return null;
-  let ctx;
-  try {
-    ctx = c.getContext("2d", { willReadFrequently: true });
-  } catch (err) {
-    return null;
-  }
-  const xs = [2, Math.round(c.width / 4), Math.round(c.width / 2), Math.round(c.width * 3 / 4), c.width - 3];
-  const ys = [2, Math.round(c.height / 4), Math.round(c.height / 2), Math.round(c.height * 3 / 4), c.height - 3];
-  const counts = /* @__PURE__ */ new Map();
-  let opaque = 0;
-  for (const x of xs) {
-    for (const y of ys) {
-      try {
-        const d = ctx.getImageData(x, y, 1, 1).data;
-        if (d[3] < 16) continue;
-        opaque += 1;
-        const key = `${d[0]},${d[1]},${d[2]}`;
-        counts.set(key, (counts.get(key) || 0) + 1);
-      } catch (err) {
-      }
-    }
-  }
-  if (opaque < 13) return null;
-  let best = null;
-  let bestN = 0;
-  for (const [key, n] of counts) {
-    if (n > bestN) {
-      bestN = n;
-      best = key;
-    }
-  }
-  return best ? `rgb(${best})` : null;
-}
 function paperColor(appState, view) {
   const bg = appState && appState.viewBackgroundColor;
   const dark = Boolean(appState && appState.theme === "dark");
@@ -132,11 +96,8 @@ function paperColor(appState, view) {
 }
 function resolvePaperColor(appState, view, dark) {
   const bg = appState && appState.viewBackgroundColor;
-  if (dark) {
-    const sampled = sampleCanvasPaper(view);
-    if (sampled) return sampled;
-  } else if (bg && bg !== "transparent" && bg !== "#transparent") {
-    return bg;
+  if (typeof bg === "string") {
+    if (bg !== "transparent") return dark ? applyDarkFilter(bg) : bg;
   }
   try {
     const el = view && view.containerEl;
@@ -2284,6 +2245,7 @@ var SmoothZoom = class {
     const idle = this._idleSnap;
     if (idle && idle.view === view && idle.at > (this._lastCommitAt || 0) && performance.now() - idle.at < 1500) reuse = idle;
     if (reuse) snap = reuse.snap;
+    const paper = reuse ? reuse.paper : paperColor(st, view);
     try {
       if (!snap) {
         let q = (st.zoom && st.zoom.value || 1) < 0.35 ? 0.5 : 1;
@@ -2295,7 +2257,7 @@ var SmoothZoom = class {
         snap.height = Math.max(1, Math.round(base.height * q));
         const sctx = snap.getContext("2d");
         try {
-          sctx.fillStyle = paperColor(st, view);
+          sctx.fillStyle = paper;
           sctx.fillRect(0, 0, snap.width, snap.height);
         } catch (err) {
         }
@@ -2315,6 +2277,7 @@ var SmoothZoom = class {
       canvases: cvs.all,
       rect,
       snap,
+      paper,
       zoom0: zoom,
       scrollX0: baseScrollX,
       scrollY0: baseScrollY,
@@ -2485,7 +2448,7 @@ var SmoothZoom = class {
       let cv = null;
       try {
         const curSt = cur.api.getAppState();
-        cv = buildUnderlay(els, b, scale, paperColor(curSt, cur.view), this.imgCache, s.zoom || 1, isDark(curSt));
+        cv = buildUnderlay(els, b, scale, cur.paper || paperColor(curSt, cur.view), this.imgCache, s.zoom || 1, isDark(curSt));
       } catch (err) {
         console.warn("[smooth-zoom] underlay failed", err);
         return;
@@ -2909,15 +2872,16 @@ var SmoothZoom = class {
       this._idleSnap.at = performance.now();
       return;
     }
+    const paper = paperColor(st, view);
     try {
       const ictx = c.getContext("2d");
-      ictx.fillStyle = paperColor(st, view);
+      ictx.fillStyle = paper;
       ictx.fillRect(0, 0, c.width, c.height);
       ictx.drawImage(base, 0, 0, c.width, c.height);
     } catch (err) {
       return;
     }
-    this._idleSnap = { snap: c, view, zoom0: zoom, scrollX0: st.scrollX, scrollY0: st.scrollY, at: performance.now() };
+    this._idleSnap = { snap: c, paper, view, zoom0: zoom, scrollX0: st.scrollX, scrollY0: st.scrollY, at: performance.now() };
     this._idleSnapKey = snapKey;
     try {
       const theme = st.theme;
