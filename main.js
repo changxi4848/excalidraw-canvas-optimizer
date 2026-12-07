@@ -1607,7 +1607,7 @@ var MinimapPanel = class {
     const st = this._st;
     const raw = paperColor(st, this.leafView);
     const dark = isDark(st);
-    const background = dark ? applyDarkFilter(raw) : raw;
+    const background = raw;
     const light = isLightColor(background);
     return {
       background,
@@ -3016,7 +3016,7 @@ function buildUnderlay(els, cover, scale, paper, images, zoom, dark) {
   cv.width = cw;
   cv.height = ch;
   const ctx = cv.getContext("2d");
-  const visiblePaper = dark ? applyDarkFilter(paper) : paper;
+  const visiblePaper = paper;
   if (visiblePaper) {
     ctx.fillStyle = visiblePaper;
     ctx.fillRect(0, 0, cw, ch);

@@ -943,7 +943,7 @@ function buildUnderlay(els, cover, scale, paper, images, zoom, dark) {
   const cv = document.createElement("canvas");
   cv.width = cw; cv.height = ch;
   const ctx = cv.getContext("2d");
-  const visiblePaper = dark ? applyDarkFilter(paper) : paper;
+  const visiblePaper = paper;
   if (visiblePaper) {
     ctx.fillStyle = visiblePaper;
     ctx.fillRect(0, 0, cw, ch);

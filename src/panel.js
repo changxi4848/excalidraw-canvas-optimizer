@@ -970,7 +970,7 @@ export class MinimapPanel {
     const st = this._st;
     const raw = paperColor(st, this.leafView);
     const dark = isDark(st);
-    const background = dark ? applyDarkFilter(raw) : raw;
+    const background = raw;
     const light = isLightColor(background);
     return {
       background,
