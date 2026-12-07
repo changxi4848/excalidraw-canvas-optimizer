@@ -69,30 +69,73 @@ function scrollToPinScenePoint(sceneX, sceneY, viewportX, viewportY, nextZoom, a
 }
 
 // src/theme.js
+var DARK_FALLBACK = "#1e1e1e";
+var cache = /* @__PURE__ */ new WeakMap();
+function sampleCanvas(view2) {
+  const c = view2 && view2.containerEl && view2.containerEl.querySelector("canvas.excalidraw__canvas.static");
+  if (!c || !c.width || !c.height) return null;
+  let ctx;
+  try {
+    ctx = c.getContext("2d", { willReadFrequently: true });
+  } catch (err) {
+    return null;
+  }
+  const xs = [2, Math.round(c.width / 4), Math.round(c.width / 2), Math.round(c.width * 3 / 4), c.width - 3];
+  const ys = [2, Math.round(c.height / 4), Math.round(c.height / 2), Math.round(c.height * 3 / 4), c.height - 3];
+  const counts = /* @__PURE__ */ new Map();
+  for (const x of xs) {
+    for (const y of ys) {
+      try {
+        const d = ctx.getImageData(x, y, 1, 1).data;
+        if (d[3] < 16) continue;
+        const key = `${d[0]},${d[1]},${d[2]}`;
+        counts.set(key, (counts.get(key) || 0) + 1);
+      } catch (err) {
+      }
+    }
+  }
+  let best = null;
+  let bestN = 0;
+  for (const [key, n] of counts) {
+    if (n > bestN) {
+      bestN = n;
+      best = key;
+    }
+  }
+  if (!best) return null;
+  return `rgb(${best})`;
+}
 function paperColor(appState, view2) {
   const bg = appState && appState.viewBackgroundColor;
-  if (bg && bg !== "transparent" && bg !== "#transparent") return bg;
-  return null;
+  const dark = Boolean(appState && appState.theme === "dark");
+  const key = `${bg}|${dark ? "dark" : "light"}`;
+  if (view2) {
+    const hit = cache.get(view2);
+    if (hit && hit.key === key && performance.now() - hit.at < 800) return hit.color;
+  }
+  let color = null;
+  if (!dark && bg && bg !== "transparent" && bg !== "#transparent") {
+    color = bg;
+  }
+  if (!color) color = sampleCanvas(view2);
+  if (!color) {
+    if (dark) color = DARK_FALLBACK;
+    else color = bg && bg !== "transparent" ? bg : "#ffffff";
+  }
+  if (view2) cache.set(view2, { key, color, at: performance.now() });
+  return color;
 }
 function panelColor(appState, view2) {
   const paper = paperColor(appState, view2);
   if (paper) return paper;
   try {
-    let node = view2 && view2.containerEl && view2.containerEl.querySelector(".excalidraw") || view2 && view2.containerEl || null;
-    while (node && node !== document.documentElement) {
-      const c = getComputedStyle(node).backgroundColor;
-      if (c && c !== "rgba(0, 0, 0, 0)" && c !== "transparent") return c;
-      node = node.parentElement;
-    }
+    const el = view2 && view2.containerEl;
+    const node = el && el.querySelector(".excalidraw") || el;
+    const c = node && getComputedStyle(node).backgroundColor;
+    if (c && c !== "rgba(0, 0, 0, 0)" && c !== "transparent") return c;
   } catch (err) {
   }
-  try {
-    const body = getComputedStyle(document.body).backgroundColor;
-    if (body && body !== "rgba(0, 0, 0, 0)" && body !== "transparent") return body;
-    if (document.body && document.body.classList.contains("theme-dark")) return "#1e1e1e";
-  } catch (err) {
-  }
-  return "#ffffff";
+  return DARK_FALLBACK;
 }
 
 // src/scene.js
@@ -308,7 +351,7 @@ function elementToItems(el, options, budget) {
     dots: 1
   };
 }
-function buildItems(elements, opts = {}, cache = null) {
+function buildItems(elements, opts = {}, cache2 = null) {
   const options = {
     maxFreedrawPoints: 48,
     pointBudget: 15e4,
@@ -318,20 +361,20 @@ function buildItems(elements, opts = {}, cache = null) {
   };
   const optsKey = `${options.maxFreedrawPoints}|${options.pointBudget}|${options.outlineOnly ? 1 : 0}|${Math.round((options.simplifyWorld || 0) * 10)}`;
   let previous = null;
-  if (cache) {
-    if (cache.optsKey !== optsKey) {
-      cache.map.clear();
-      cache.optsKey = optsKey;
+  if (cache2) {
+    if (cache2.optsKey !== optsKey) {
+      cache2.map.clear();
+      cache2.optsKey = optsKey;
     }
-    previous = cache.map;
+    previous = cache2.map;
   }
-  const next = cache ? /* @__PURE__ */ new Map() : null;
+  const next = cache2 ? /* @__PURE__ */ new Map() : null;
   const items = [];
   let budget = options.pointBudget;
   let polyCount = 0;
   let dots = 0;
   if (!elements || !elements.length) {
-    if (cache) cache.map = next;
+    if (cache2) cache2.map = next;
     return { items, stats: { elements: 0, polys: 0, dots } };
   }
   for (const el of elements) {
@@ -354,7 +397,7 @@ function buildItems(elements, opts = {}, cache = null) {
     dots += made.dots;
     if (cacheable) next.set(el.id, { nonce: el.versionNonce, ...made });
   }
-  if (cache) cache.map = next;
+  if (cache2) cache2.map = next;
   return { items, stats: { elements: elements.length, polys: polyCount, dots } };
 }
 function createItemCache() {
