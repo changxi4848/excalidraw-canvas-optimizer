@@ -932,8 +932,10 @@ function buildUnderlay(els, cover, scale, paper, images, zoom) {
   const cv = document.createElement("canvas");
   cv.width = cw; cv.height = ch;
   const ctx = cv.getContext("2d");
-  ctx.fillStyle = paper || "#ffffff";
-  ctx.fillRect(0, 0, cw, ch);
+  if (paper) {
+    ctx.fillStyle = paper;
+    ctx.fillRect(0, 0, cw, ch);
+  }
   const tx = -cover.x * scale, ty = -cover.y * scale;
   const S = (v) => v * scale;
   // 以 90% 缩放为校准点：那里底图和真实画布的视觉粗细一致。

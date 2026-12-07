@@ -9,7 +9,7 @@
  */
 
 import { clamp, visibleSceneRect, zoomOf } from "./geometry.js";
-import { paperColor } from "./theme.js";
+import { panelColor } from "./theme.js";
 import { buildItems, createItemCache, isLightColor, sceneBounds, sceneSignature } from "./scene.js";
 import { drawScene } from "./renderer.js";
 import {
@@ -968,7 +968,7 @@ export class MinimapPanel {
 
   theme() {
     const st = this._st;
-    const background = paperColor(st, this.leafView);
+    const background = panelColor(st, this.leafView);
     const light = isLightColor(background);
     return {
       background,

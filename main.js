@@ -69,21 +69,27 @@ function scrollToPinScenePoint(sceneX, sceneY, viewportX, viewportY, nextZoom, a
 }
 
 // src/theme.js
-var DARK_CANVAS = "#121212";
 function paperColor(appState, view2) {
   const bg = appState && appState.viewBackgroundColor;
   if (bg && bg !== "transparent" && bg !== "#transparent") return bg;
-  if (appState && appState.theme === "dark") return DARK_CANVAS;
+  return null;
+}
+function panelColor(appState, view2) {
+  const paper = paperColor(appState, view2);
+  if (paper) return paper;
   try {
-    const el = view2 && view2.containerEl;
-    if (el) {
-      const c = getComputedStyle(el).backgroundColor;
+    let node = view2 && view2.containerEl && view2.containerEl.querySelector(".excalidraw") || view2 && view2.containerEl || null;
+    while (node && node !== document.documentElement) {
+      const c = getComputedStyle(node).backgroundColor;
       if (c && c !== "rgba(0, 0, 0, 0)" && c !== "transparent") return c;
+      node = node.parentElement;
     }
   } catch (err) {
   }
   try {
-    if (document.body && document.body.classList.contains("theme-dark")) return DARK_CANVAS;
+    const body = getComputedStyle(document.body).backgroundColor;
+    if (body && body !== "rgba(0, 0, 0, 0)" && body !== "transparent") return body;
+    if (document.body && document.body.classList.contains("theme-dark")) return "#1e1e1e";
   } catch (err) {
   }
   return "#ffffff";
@@ -1553,7 +1559,7 @@ var MinimapPanel = class {
   }
   theme() {
     const st = this._st;
-    const background = paperColor(st, this.leafView);
+    const background = panelColor(st, this.leafView);
     const light = isLightColor(background);
     return {
       background,
@@ -2948,8 +2954,10 @@ function buildUnderlay(els, cover, scale, paper, images, zoom) {
   cv.width = cw;
   cv.height = ch;
   const ctx = cv.getContext("2d");
-  ctx.fillStyle = paper || "#ffffff";
-  ctx.fillRect(0, 0, cw, ch);
+  if (paper) {
+    ctx.fillStyle = paper;
+    ctx.fillRect(0, 0, cw, ch);
+  }
   const tx = -cover.x * scale, ty = -cover.y * scale;
   const S = (v) => v * scale;
   const zRef = 0.9;
