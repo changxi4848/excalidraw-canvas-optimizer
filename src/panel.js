@@ -977,7 +977,7 @@ export class MinimapPanel {
       rawBackground: raw,
       dark,
       light,
-      dim: light ? "rgba(0,0,0,0.12)" : "rgba(0,0,0,0.34)",
+      dim: light ? "rgba(0,0,0,0.12)" : "rgba(255,255,255,0.14)",
       accent: light ? "rgba(47,111,214,0.95)" : "rgba(122,178,255,0.95)",
       emptyTextColor: light ? "rgba(90,96,106,0.75)" : "rgba(190,196,206,0.75)",
     };
