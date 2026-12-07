@@ -2109,34 +2109,18 @@ var MinimapSettingTab = class extends import_obsidian.PluginSettingTab {
     containerEl.createEl("h3", { text: L("\u5173\u4E8E", "About") });
     const aboutLines = L(
       [
-        "Excali Canvas Optimizer  v" + this.plugin.manifest.version,
-        "\u4F5C\u8005\uFF1A\u5362\u957F\u5E0C  https://github.com/changxi4848",
-        "Excalidraw \u7684\u7B2C\u4E09\u65B9\u8F85\u52A9\u4F18\u5316\u63D2\u4EF6\uFF0C\u4E2A\u4EBA\u5F00\u53D1\u7EF4\u62A4\uFF0C\u4EC5\u4F9B\u5B66\u4E60\u4F7F\u7528\u53C2\u8003\uFF0C\u4EC5\u652F\u6301 Windows \u684C\u9762\u7AEF\u3002",
-        "",
-        "\u4E24\u4E2A\u529F\u80FD\uFF1A\u5BFC\u822A\u5C0F\u5730\u56FE + \u7F29\u653E/\u62D6\u52A8\u6027\u80FD\u4F18\u5316\u3002",
-        "\u5BFC\u822A\u5C0F\u5730\u56FE\uFF1A\u7F29\u7565\u56FE\u53EA\u753B\u8272\u5757\u4E0E\u6298\u7EBF\uFF0C\u51E0\u5343\u7B14\u753B\u4E5F\u80FD\u770B\u6E05\u5168\u5C40\uFF1B\u5207\u6807\u7B7E\u81EA\u52A8\u5237\u65B0\uFF0C\u5F00\u5173\u5373\u65F6\u751F\u6548\u3002",
-        "\u6027\u80FD\u4F18\u5316\uFF1A\u7F29\u653E\u4E0E\u62D6\u52A8\u65F6\u51BB\u7ED3\u753B\u9762\u3001\u53EA\u79FB\u52A8\u4E00\u5F20\u4F4D\u56FE\uFF0C\u505C\u624B\u540E\u6E32\u67D3\u4E00\u5E27\u9AD8\u6E05\uFF0C\u907F\u514D\u6BCF\u5E27\u5168\u91CF\u91CD\u7ED8\u3002",
-        "",
-        "\u5C0F\u5730\u56FE\u624B\u52BF\uFF1A\u70B9\u51FB = \u628A\u4E3B\u753B\u5E03\u79FB\u8FC7\u53BB\uFF1B\u62D6\u4EAE\u8272\u533A = \u79FB\u52A8\u89C6\u53E3\uFF1B\u62D6\u6697\u8272\u533A = \u62D6\u5730\u56FE\u5E76\u8BBE\u5B9A\u6807\u51C6\u4F4D\u7F6E\uFF1B\u6EDA\u8F6E = \u7F29\u653E\u5730\u56FE\uFF1BShift+\u62D6 = \u9501\u8F74\uFF1B\u53CC\u51FB = \u6574\u5F20\u56FE\u3002",
-        "\u9762\u677F\u624B\u52BF\uFF1A\u62D6\u4E09\u9897\u70B9 = \u79FB\u52A8\uFF1B\u62D6\u53F3\u4E0B\u89D2 = \u6539\u5927\u5C0F\uFF1B\u25CE = \u56DE\u6B63\uFF1B\u5E95\u90E8\u6A2A\u6761 = \u7F29\u653E\u5730\u56FE\uFF08\u8D8A\u9760\u8FB9\u8D8A\u7CBE\u7EC6\uFF09\u3002",
-        "\u4E3B\u753B\u5E03\u7F29\u653E\uFF1ACtrl+\u6EDA\u8F6E / \u89E6\u6478\u677F\u53CC\u6307 / Ctrl+= \u653E\u5927 / Ctrl+- \u7F29\u5C0F / Ctrl+0 \u590D\u4F4D\u3002",
-        "\u4E3B\u753B\u5E03\u5E73\u79FB\uFF1AAlt+\u65B9\u5411\u952E / \u7A7A\u683C+\u62D6 / \u4E2D\u952E\u62D6 / \u624B\u578B\u5DE5\u5177\u3002",
-        "\u5168\u5C40\uFF1AAlt+\u65B9\u5411\u952E\u5728 PDF / \u7B14\u8BB0\u7B49\u754C\u9762\u7B49\u540C\u6EDA\u8F6E\u4E0A\u4E0B\u6EDA\uFF1BCtrl+= / Ctrl+- \u5BF9\u652F\u6301\u7F29\u653E\u7684\u754C\u9762\u751F\u6548\uFF08\u5982 PDF\uFF09\u3002"
+        "Excali Canvas Optimizer  v" + this.plugin.manifest.version + "  \xB7  \u5362\u957F\u5E0C  https://github.com/changxi4848",
+        "Excalidraw \u914D\u5957\uFF1A\u5BFC\u822A\u5C0F\u5730\u56FE + \u51BB\u7ED3\u5F0F\u7F29\u653E/\u62D6\u52A8\u3002\u4EC5 Windows \u684C\u9762\u7AEF\uFF0C\u4E0D\u4FEE\u6539\u6587\u6863\u3001\u4E0D\u8FDB\u64A4\u9500\u6808\u3002",
+        "1.5.0\uFF1A\u6DF1\u8272\u6A21\u5F0F\u989C\u8272\u6309 Excalidraw \u6E90\u7801\u8BA1\u7B97\uFF0C\u62D6\u52A8\u4E0D\u518D\u9732\u5E95\uFF1B\u72B6\u6001\u680F\u81EA\u52A8\u8BCA\u65AD\uFF08\u70B9\u51FB\u590D\u5236\u5B8C\u6574\u62A5\u544A\uFF09\u3002",
+        "\u5C0F\u5730\u56FE\uFF1A\u70B9\u51FB\u8DF3\u8F6C / \u62D6\u84DD\u6846\u5E73\u79FB / \u62D6\u5916\u56F4\u79FB\u56FE / \u6EDA\u8F6E\u7F29\u653E / Shift \u9501\u8F74 / \u53CC\u51FB\u770B\u5168\u56FE\u3002",
+        "\u753B\u5E03\uFF1ACtrl\xB1 \u7F29\u653E\uFF0CAlt+\u65B9\u5411\u952E\u3001\u7A7A\u683C\u6216\u4E2D\u952E\u62D6\u52A8\u5E73\u79FB\u3002"
       ],
       [
-        "Excali Canvas Optimizer  v" + this.plugin.manifest.version,
-        "Author: Lu Changxi  https://github.com/changxi4848",
-        "A third-party companion optimizer for Excalidraw. Personal project, provided as-is for learning and reference. Windows desktop only.",
-        "",
-        "Two features: navigator minimap + smooth zoom/pan.",
-        "Minimap: draws only blocks and polylines, so thousands of strokes stay readable; refreshes on tab switch and toggles instantly.",
-        "Smooth zoom/pan: freezes the frame during gestures, moves one bitmap, then renders once on release instead of re-rendering every frame.",
-        "",
-        "Minimap: click = jump the canvas there; drag the blue box = pan; drag the dim area = move the map and set a new standard position; wheel = zoom the map; Shift+drag = lock an axis; double-click = fit the drawing.",
-        "Panel: drag the three dots = move; drag the bottom-right corner = resize; \u25CE = recenter; bottom bar = zoom the map (finer towards the edges).",
-        "Canvas zoom: Ctrl+wheel / trackpad pinch / Ctrl+= / Ctrl+- / Ctrl+0.",
-        "Canvas pan: Alt+arrow keys / Space+drag / middle-drag / hand tool.",
-        "Global: Alt+arrows scroll PDFs and notes like a wheel; Ctrl+= / Ctrl+- zoom views that support it (e.g. PDF)."
+        "Excali Canvas Optimizer  v" + this.plugin.manifest.version + "  \xB7  Lu Changxi  https://github.com/changxi4848",
+        "Companion for Excalidraw: navigator minimap + freeze-based zoom/pan. Windows desktop only; never edits documents or the undo stack.",
+        "1.5.0: dark-mode colors now follow Excalidraw's own renderer, no more exposed background while panning; status-bar diagnostics (click to copy the full report).",
+        "Minimap: click to jump / drag the box to pan / drag outside to move the map / wheel to zoom / Shift to lock an axis / double-click to fit.",
+        "Canvas: Ctrl\xB1 to zoom; Alt+arrows, Space-drag or middle-drag to pan."
       ]
     );
     for (const line of aboutLines) {

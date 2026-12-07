@@ -6,6 +6,15 @@
 
 ---
 
+## What's new in 1.5.0 / 1.5.0 更新
+
+- **Dark-mode color parity / 深色颜色一致** — 背景与元素颜色按 Excalidraw 自己的 `applyDarkModeFilter`（`invert(93%) hue-rotate(180deg)`）计算；透明背景走画布真实祖先底色，不再出现两种黑。
+- **No exposed background while panning / 拖动不再露底** — 冻结底图的覆盖范围改为「场景边界 ∪ 当前视口」，裁剪层再用本次会话的纸色兜底；平移到画布空白区也不会闪出容器色。
+- **Automatic diagnostics / 自动诊断** — 状态栏常驻 `Excali <fps>fps`，悬停看小地图/起手/底图/图片缓存数据，点击复制完整 JSON 报告；有图片未进缓存会在控制台提示。
+- **Drag-start performance / 起手性能** — 空闲帧按状态签名跳过整画布拷贝，起手直接挂载预渲染底图（零拷贝），并移除了起手时的 GPU 回读。
+
+---
+
 ## What problem it solves / 解决什么问题
 
 **English** — Excalidraw is great, but once a page grows to thousands of strokes two things break down: (1) you cannot tell where you are without zooming out, and the canvas gets blurry and slow when you do; (2) every zoom step or pan re-renders the whole scene, so gestures stutter. This plugin solves both. It never modifies your documents and never touches the undo stack — it only manipulates the view.
@@ -18,7 +27,7 @@
 
 ### 1. Navigator minimap / 导航小地图
 
-**English** — A thumbnail of the whole drawing docked to the canvas corner. It draws only blocks and polylines (never real strokes), so pages with thousands of strokes stay cheap. Click to jump, drag the blue box to pan, drag the dim area to move the map itself, wheel to zoom the map. Refreshes automatically when you switch tabs or open a file.
+**English** — A thumbnail of the whole drawing docked to the canvas corner. It draws only blocks and polylines (never real strokes), so pages with thousands of strokes stay cheap. Click to jump, drag the blue box to pan, drag the dim area to move the map itself, wheel to zoom the map. Refreshes automatically when you switch tabs or open a file. Dark mode uses the same color transform as Excalidraw, including transparent backgrounds and image elements.
 
 **中文** — 右下角常驻一张缩略图，**只画色块与折线**（不重绘真实笔画），几千笔画也几乎不耗性能。单击把主画布移过去；拖蓝框移动视口；拖暗色区移动地图本身并设定"标准位置"；滚轮缩放地图。切换标签或打开文件时自动刷新。
 
@@ -33,14 +42,12 @@
 ## Installation / 安装
 
 **English**
-1. Download `main.js`, `manifest.json`, `styles.css` from [Releases](https://github.com/changxi4848/excalidraw-canvas-optimizer/releases).
-2. Put them into `<your vault>/.obsidian/plugins/excalidraw-canvas-optimizer/`.
-3. Restart Obsidian, then enable **Excali Canvas Optimizer** in **Settings → Community plugins**.
+1. Easiest: **Settings → Community plugins → Browse**, search **Excali Canvas Optimizer**, install and enable.
+2. Manual: download `main.js`, `manifest.json`, `styles.css` from [Releases](https://github.com/changxi4848/excalidraw-canvas-optimizer/releases), put them into `<your vault>/.obsidian/plugins/excalidraw-canvas-optimizer/`, restart Obsidian, then enable the plugin.
 
 **中文**
-1. 从 [Releases](https://github.com/changxi4848/excalidraw-canvas-optimizer/releases) 下载 `main.js`、`manifest.json`、`styles.css`；
-2. 放进 `<你的库>/.obsidian/plugins/excalidraw-canvas-optimizer/`；
-3. 重启 Obsidian，在 **设置 → 第三方插件** 里启用 **Excali Canvas Optimizer**。
+1. 最简单：**设置 → 第三方插件 → 浏览**，搜索 **Excali Canvas Optimizer**，安装并启用。
+2. 手动：从 [Releases](https://github.com/changxi4848/excalidraw-canvas-optimizer/releases) 下载 `main.js`、`manifest.json`、`styles.css`，放进 `<你的库>/.obsidian/plugins/excalidraw-canvas-optimizer/`，重启 Obsidian 后启用。
 
 ---
 
