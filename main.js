@@ -2408,6 +2408,11 @@ var SmoothZoom = class {
       const im = new Image();
       im.onload = () => {
         rec.img = im;
+        this._underlay = null;
+        if (this.session) {
+          this.session.underlayFor = null;
+          this.scheduleUnderlay();
+        }
       };
       im.src = url;
     }

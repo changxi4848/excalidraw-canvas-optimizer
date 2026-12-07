@@ -296,7 +296,15 @@ export class SmoothZoom {
       const rec = { img: null };
       this.imgCache.set(k, rec);
       const im = new Image();
-      im.onload = () => { rec.img = im; };
+      im.onload = () => {
+        rec.img = im;
+        // 底图在图片解码前已经画过灰块：作废缓存，正在拖动时立刻重铺
+        this._underlay = null;
+        if (this.session) {
+          this.session.underlayFor = null;
+          this.scheduleUnderlay();
+        }
+      };
       im.src = url;
     }
   }
