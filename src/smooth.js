@@ -282,6 +282,8 @@ export class SmoothZoom {
     if (idle.theme !== st.theme || idle.bg !== st.viewBackgroundColor) return false;
     const els = s.api.getSceneElements() || [];
     if (idle.key !== this.underlayKey(els)) return false;
+    const imgIds = [...new Set(els.filter((e) => e.type === "image" && e.fileId).map((e) => e.fileId))];
+    if (imgIds.some((id) => !this.imgCache || !this.imgCache.get(id) || !this.imgCache.get(id).img)) return false;
     return this.mountUnderlayFrom(idle.cv, idle.cover, idle.scale);
   }
 
@@ -714,6 +716,7 @@ export class SmoothZoom {
 
   buildUnderlayNow(api, view) {
     const t0 = performance.now();
+    this.ensureImages(api);
     const els = api.getSceneElements() || [];
     const b = sceneBounds(els);
     if (!b) return null;
@@ -747,6 +750,7 @@ export class SmoothZoom {
     if (!view) return;
     const api = view.excalidrawAPI;
     if (!api) return;
+    this.ensureImages(api);
     const cvs = this.sceneCanvases(view);
     if (!cvs) return;
     const base = cvs.base;
