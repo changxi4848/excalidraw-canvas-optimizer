@@ -10,6 +10,7 @@
  */
 
 import { clamp } from "./geometry.js";
+import { applyDarkFilter } from "./theme.js";
 
 /* ------------------------------------------------------------------ 颜色 */
 
@@ -286,7 +287,7 @@ export function buildItems(elements, opts = {}, cache = null) {
     simplifyWorld: 0,
     ...opts,
   };
-  const optsKey = `${options.maxFreedrawPoints}|${options.pointBudget}|${options.outlineOnly ? 1 : 0}|${Math.round((options.simplifyWorld || 0) * 10)}`;
+  const optsKey = `${options.maxFreedrawPoints}|${options.pointBudget}|${options.outlineOnly ? 1 : 0}|${Math.round((options.simplifyWorld || 0) * 10)}|${options.dark ? 1 : 0}`;
 
   let previous = null;
   if (cache) {
@@ -332,6 +333,13 @@ export function buildItems(elements, opts = {}, cache = null) {
   }
 
   if (cache) cache.map = next;
+  if (options.dark) {
+    for (const item of items) {
+      if (item.color) item.color = applyDarkFilter(item.color, true);
+      if (item.fill) item.fill = applyDarkFilter(item.fill, true);
+      if (item.stroke) item.stroke = applyDarkFilter(item.stroke, true);
+    }
+  }
   return { items, stats: { elements: elements.length, polys: polyCount, dots } };
 }
 

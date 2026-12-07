@@ -97,6 +97,42 @@ function paperColor(appState, view2) {
   }
   return "#ffffff";
 }
+function isDark(appState) {
+  return Boolean(appState && appState.theme === "dark");
+}
+function parse(color) {
+  if (!color) return null;
+  const s = String(color).trim();
+  if (/^#[0-9a-f]{3}$/i.test(s)) return { r: parseInt(s[1] + s[1], 16), g: parseInt(s[2] + s[2], 16), b: parseInt(s[3] + s[3], 16), a: 1 };
+  if (/^#[0-9a-f]{6}$/i.test(s)) return { r: parseInt(s.slice(1, 3), 16), g: parseInt(s.slice(3, 5), 16), b: parseInt(s.slice(5, 7), 16), a: 1 };
+  const m = s.match(/rgba?\(([^)]+)\)/i);
+  if (!m) return null;
+  const p = m[1].split(",").map(Number);
+  return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
+}
+function applyDarkFilter(color, enable = true) {
+  if (!enable) return color;
+  const c = parse(color);
+  if (!c) return color;
+  const p = 0.93;
+  const inv = (v) => Math.round(Math.max(0, Math.min(255, v * (1 - p) + (255 - v) * p))) / 255;
+  const r = inv(c.r), g = inv(c.g), b = inv(c.b);
+  const a = Math.PI;
+  const cos = Math.cos(a), sin = Math.sin(a);
+  const m = [
+    0.213 + cos * 0.787 - sin * 0.213,
+    0.715 - cos * 0.715 - sin * 0.715,
+    0.072 - cos * 0.072 + sin * 0.928,
+    0.213 - cos * 0.213 + sin * 0.143,
+    0.715 + cos * 0.285 + sin * 0.14,
+    0.072 - cos * 0.072 - sin * 0.283,
+    0.213 - cos * 0.213 - sin * 0.787,
+    0.715 - cos * 0.715 + sin * 0.715,
+    0.072 + cos * 0.928 + sin * 0.072
+  ];
+  const out = (x) => Math.round(Math.max(0, Math.min(1, x)) * 255);
+  return `rgba(${out(r * m[0] + g * m[1] + b * m[2])},${out(r * m[3] + g * m[4] + b * m[5])},${out(r * m[6] + g * m[7] + b * m[8])},${c.a})`;
+}
 
 // src/scene.js
 var HEX_RE = /^#([0-9a-f]{3,8})$/i;
@@ -319,7 +355,7 @@ function buildItems(elements, opts = {}, cache = null) {
     simplifyWorld: 0,
     ...opts
   };
-  const optsKey = `${options.maxFreedrawPoints}|${options.pointBudget}|${options.outlineOnly ? 1 : 0}|${Math.round((options.simplifyWorld || 0) * 10)}`;
+  const optsKey = `${options.maxFreedrawPoints}|${options.pointBudget}|${options.outlineOnly ? 1 : 0}|${Math.round((options.simplifyWorld || 0) * 10)}|${options.dark ? 1 : 0}`;
   let previous = null;
   if (cache) {
     if (cache.optsKey !== optsKey) {
@@ -358,6 +394,13 @@ function buildItems(elements, opts = {}, cache = null) {
     if (cacheable) next.set(el.id, { nonce: el.versionNonce, ...made });
   }
   if (cache) cache.map = next;
+  if (options.dark) {
+    for (const item of items) {
+      if (item.color) item.color = applyDarkFilter(item.color, true);
+      if (item.fill) item.fill = applyDarkFilter(item.fill, true);
+      if (item.stroke) item.stroke = applyDarkFilter(item.stroke, true);
+    }
+  }
   return { items, stats: { elements: elements.length, polys: polyCount, dots } };
 }
 function createItemCache() {
@@ -1562,10 +1605,14 @@ var MinimapPanel = class {
   }
   theme() {
     const st = this._st;
-    const background = paperColor(st, this.leafView);
+    const raw = paperColor(st, this.leafView);
+    const dark = isDark(st);
+    const background = dark ? applyDarkFilter(raw) : raw;
     const light = isLightColor(background);
     return {
       background,
+      rawBackground: raw,
+      dark,
       light,
       dim: light ? "rgba(0,0,0,0.12)" : "rgba(0,0,0,0.34)",
       accent: light ? "rgba(47,111,214,0.95)" : "rgba(122,178,255,0.95)",
@@ -1775,7 +1822,8 @@ var MinimapPanel = class {
           maxFreedrawPoints: this.settings.maxFreedrawPoints,
           outlineOnly: this.settings.outlineOnly,
           // 场景越大，世界空间里的抽稀步长越大；11% 下大约等于 0.3px，肉眼无损
-          simplifyWorld: Math.max(diag * 12e-4, 0.5)
+          simplifyWorld: Math.max(diag * 12e-4, 0.5),
+          dark: Boolean(this._st && this._st.theme === "dark")
         },
         this._itemCache
       );
@@ -2357,7 +2405,7 @@ var SmoothZoom = class {
       let cv = null;
       try {
         const curSt = cur.api.getAppState();
-        cv = buildUnderlay(els, b, scale, paperColor(curSt, cur.view), this.imgCache, s.zoom || 1);
+        cv = buildUnderlay(els, b, scale, paperColor(curSt, cur.view), this.imgCache, s.zoom || 1, isDark(curSt));
       } catch (err) {
         console.warn("[smooth-zoom] underlay failed", err);
         return;
@@ -2727,7 +2775,7 @@ var SmoothZoom = class {
     const maxPx = 1500;
     const scale = Math.min(maxPx / b.width, maxPx / b.height, 1);
     const st0 = api.getAppState();
-    const cv = buildUnderlay(els, b, scale, paperColor(st0, view), this.imgCache, 1);
+    const cv = buildUnderlay(els, b, scale, paperColor(st0, view), this.imgCache, 1, isDark(st0));
     this._underlay = { cv, cover: b, scale, key: this.underlayKey(els) };
     return this._underlay;
   }
@@ -2952,15 +3000,16 @@ function sceneBounds2(els) {
   if (!Number.isFinite(x1)) return null;
   return { x: x1, y: y1, width: Math.max(x2 - x1, 1), height: Math.max(y2 - y1, 1) };
 }
-function buildUnderlay(els, cover, scale, paper, images, zoom) {
+function buildUnderlay(els, cover, scale, paper, images, zoom, dark) {
   const cw = Math.max(1, Math.round(cover.width * scale));
   const ch = Math.max(1, Math.round(cover.height * scale));
   const cv = document.createElement("canvas");
   cv.width = cw;
   cv.height = ch;
   const ctx = cv.getContext("2d");
-  if (paper) {
-    ctx.fillStyle = paper;
+  const visiblePaper = dark ? applyDarkFilter(paper) : paper;
+  if (visiblePaper) {
+    ctx.fillStyle = visiblePaper;
     ctx.fillRect(0, 0, cw, ch);
   }
   const tx = -cover.x * scale, ty = -cover.y * scale;
@@ -2972,8 +3021,8 @@ function buildUnderlay(els, cover, scale, paper, images, zoom) {
     const w = nativePx + (wRef - nativePx) * (z / zRef);
     return Math.max(0.35, Math.min(w, nativePx * 2.2 + 0.2));
   };
-  const strokeOf = (c) => c;
-  const fillOf = (c) => c;
+  const strokeOf = (c) => dark ? applyDarkFilter(c) : c;
+  const fillOf = (c) => dark ? applyDarkFilter(c) : c;
   ctx.save();
   ctx.setLineDash([Math.max(3, 6 * scale), Math.max(2, 4 * scale)]);
   ctx.strokeStyle = "rgba(127,137,150,0.85)";

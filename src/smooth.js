@@ -1,5 +1,5 @@
 
-import { paperColor } from "./theme.js";
+import { paperColor, isDark, applyDarkFilter } from "./theme.js";
 
 const MIN_ZOOM = 0.1;
 /** 非画布界面（PDF 等）每次按键的滚轮增量：PDF 缩放是档位式的，30 恰好一格 */
@@ -295,7 +295,7 @@ export class SmoothZoom {
       let cv = null;
       try {
         const curSt = cur.api.getAppState();
-        cv = buildUnderlay(els, b, scale, paperColor(curSt, cur.view), this.imgCache, s.zoom || 1);
+        cv = buildUnderlay(els, b, scale, paperColor(curSt, cur.view), this.imgCache, s.zoom || 1, isDark(curSt));
       } catch (err) {
         console.warn("[smooth-zoom] underlay failed", err);
         return;
@@ -685,7 +685,7 @@ export class SmoothZoom {
     const maxPx = 1500;
     const scale = Math.min(maxPx / b.width, maxPx / b.height, 1);
     const st0 = api.getAppState();
-    const cv = buildUnderlay(els, b, scale, paperColor(st0, view), this.imgCache, 1);
+    const cv = buildUnderlay(els, b, scale, paperColor(st0, view), this.imgCache, 1, isDark(st0));
     this._underlay = { cv, cover: b, scale, key: this.underlayKey(els) };
     return this._underlay;
   }
@@ -928,14 +928,15 @@ function sceneBounds(els) {
   return { x: x1, y: y1, width: Math.max(x2 - x1, 1), height: Math.max(y2 - y1, 1) };
 }
 
-function buildUnderlay(els, cover, scale, paper, images, zoom) {
+function buildUnderlay(els, cover, scale, paper, images, zoom, dark) {
   const cw = Math.max(1, Math.round(cover.width * scale));
   const ch = Math.max(1, Math.round(cover.height * scale));
   const cv = document.createElement("canvas");
   cv.width = cw; cv.height = ch;
   const ctx = cv.getContext("2d");
-  if (paper) {
-    ctx.fillStyle = paper;
+  const visiblePaper = dark ? applyDarkFilter(paper) : paper;
+  if (visiblePaper) {
+    ctx.fillStyle = visiblePaper;
     ctx.fillRect(0, 0, cw, ch);
   }
   const tx = -cover.x * scale, ty = -cover.y * scale;
@@ -949,8 +950,8 @@ function buildUnderlay(els, cover, scale, paper, images, zoom) {
     const w = nativePx + (wRef - nativePx) * (z / zRef);
     return Math.max(0.35, Math.min(w, nativePx * 2.2 + 0.2));
   };
-  const strokeOf = (c) => c;
-  const fillOf = (c) => c;
+  const strokeOf = (c) => (dark ? applyDarkFilter(c) : c);
+  const fillOf = (c) => (dark ? applyDarkFilter(c) : c);
 
   ctx.save();
   ctx.setLineDash([Math.max(3, 6 * scale), Math.max(2, 4 * scale)]);

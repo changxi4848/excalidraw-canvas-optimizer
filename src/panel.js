@@ -9,7 +9,7 @@
  */
 
 import { clamp, visibleSceneRect, zoomOf } from "./geometry.js";
-import { paperColor } from "./theme.js";
+import { paperColor, isDark, applyDarkFilter } from "./theme.js";
 import { buildItems, createItemCache, isLightColor, sceneBounds, sceneSignature } from "./scene.js";
 import { drawScene } from "./renderer.js";
 import {
@@ -968,10 +968,14 @@ export class MinimapPanel {
 
   theme() {
     const st = this._st;
-    const background = paperColor(st, this.leafView);
+    const raw = paperColor(st, this.leafView);
+    const dark = isDark(st);
+    const background = dark ? applyDarkFilter(raw) : raw;
     const light = isLightColor(background);
     return {
       background,
+      rawBackground: raw,
+      dark,
       light,
       dim: light ? "rgba(0,0,0,0.12)" : "rgba(0,0,0,0.34)",
       accent: light ? "rgba(47,111,214,0.95)" : "rgba(122,178,255,0.95)",
@@ -1228,6 +1232,7 @@ export class MinimapPanel {
           outlineOnly: this.settings.outlineOnly,
           // 场景越大，世界空间里的抽稀步长越大；11% 下大约等于 0.3px，肉眼无损
           simplifyWorld: Math.max(diag * 0.0012, 0.5),
+          dark: Boolean(this._st && this._st.theme === "dark"),
         },
         this._itemCache
       );

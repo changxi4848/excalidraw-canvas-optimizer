@@ -37,3 +37,37 @@ export function paperColor(appState, view) {
 export function panelColor(appState, view) {
   return paperColor(appState, view);
 }
+
+/** Excalidraw 源码 applyDarkModeFilter：invert(93%) + hue-rotate(180)。 */
+export function isDark(appState) {
+  return Boolean(appState && appState.theme === "dark");
+}
+
+function parse(color) {
+  if (!color) return null;
+  const s = String(color).trim();
+  if (/^#[0-9a-f]{3}$/i.test(s)) return { r: parseInt(s[1] + s[1], 16), g: parseInt(s[2] + s[2], 16), b: parseInt(s[3] + s[3], 16), a: 1 };
+  if (/^#[0-9a-f]{6}$/i.test(s)) return { r: parseInt(s.slice(1, 3), 16), g: parseInt(s.slice(3, 5), 16), b: parseInt(s.slice(5, 7), 16), a: 1 };
+  const m = s.match(/rgba?\(([^)]+)\)/i);
+  if (!m) return null;
+  const p = m[1].split(",").map(Number);
+  return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
+}
+
+export function applyDarkFilter(color, enable = true) {
+  if (!enable) return color;
+  const c = parse(color);
+  if (!c) return color;
+  const p = 0.93;
+  const inv = (v) => Math.round(Math.max(0, Math.min(255, v * (1 - p) + (255 - v) * p))) / 255;
+  const r = inv(c.r), g = inv(c.g), b = inv(c.b);
+  const a = Math.PI;
+  const cos = Math.cos(a), sin = Math.sin(a);
+  const m = [
+    0.213 + cos * 0.787 - sin * 0.213, 0.715 - cos * 0.715 - sin * 0.715, 0.072 - cos * 0.072 + sin * 0.928,
+    0.213 - cos * 0.213 + sin * 0.143, 0.715 + cos * 0.285 + sin * 0.14, 0.072 - cos * 0.072 - sin * 0.283,
+    0.213 - cos * 0.213 - sin * 0.787, 0.715 - cos * 0.715 + sin * 0.715, 0.072 + cos * 0.928 + sin * 0.072,
+  ];
+  const out = (x) => Math.round(Math.max(0, Math.min(1, x)) * 255);
+  return `rgba(${out(r * m[0] + g * m[1] + b * m[2])},${out(r * m[3] + g * m[4] + b * m[5])},${out(r * m[6] + g * m[7] + b * m[8])},${c.a})`;
+}
