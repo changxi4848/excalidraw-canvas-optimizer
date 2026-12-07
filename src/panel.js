@@ -9,6 +9,7 @@
  */
 
 import { clamp, visibleSceneRect, zoomOf } from "./geometry.js";
+import { paperColor } from "./theme.js";
 import { buildItems, createItemCache, isLightColor, sceneBounds, sceneSignature } from "./scene.js";
 import { drawScene } from "./renderer.js";
 import {
@@ -967,7 +968,7 @@ export class MinimapPanel {
 
   theme() {
     const st = this._st;
-    const background = (st && st.viewBackgroundColor) || "#ffffff";
+    const background = paperColor(st, this.leafView);
     const light = isLightColor(background);
     return {
       background,
@@ -1085,6 +1086,9 @@ export class MinimapPanel {
   /** 蓝框 = 当前主画布视口；用 transform 移动，不碰 canvas。 */
   updateBox(theme) {
     if (!this.box) return;
+    if (this.el && this.el.style.background !== theme.background) {
+      this.el.style.background = theme.background;
+    }
     const vp = this._viewport;
     if (!vp) {
       this.box.style.display = "none";

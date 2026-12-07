@@ -1,4 +1,6 @@
 
+import { paperColor } from "./theme.js";
+
 const MIN_ZOOM = 0.1;
 /** 非画布界面（PDF 等）每次按键的滚轮增量：PDF 缩放是档位式的，30 恰好一格 */
 const NONCANVAS_ZOOM_DELTA = 30;
@@ -292,7 +294,7 @@ export class SmoothZoom {
       const scale = Math.min(maxPx / b.width, maxPx / b.height, s.zoom0);
       let cv = null;
       try {
-        cv = buildUnderlay(els, b, scale, cur.api.getAppState().viewBackgroundColor || "#ffffff", this.imgCache, s.zoom || 1);
+        cv = buildUnderlay(els, b, scale, paperColor(cur.api.getAppState(), cur.view), this.imgCache, s.zoom || 1);
       } catch (err) {
         console.warn("[smooth-zoom] underlay failed", err);
         return;
@@ -681,7 +683,7 @@ export class SmoothZoom {
     if (!b) return null;
     const maxPx = 1500;
     const scale = Math.min(maxPx / b.width, maxPx / b.height, 1);
-    const cv = buildUnderlay(els, b, scale, api.getAppState().viewBackgroundColor || "#ffffff", this.imgCache);
+    const cv = buildUnderlay(els, b, scale, paperColor(api.getAppState(), view), this.imgCache);
     this._underlay = { cv, cover: b, scale, key: this.underlayKey(els) };
     return this._underlay;
   }

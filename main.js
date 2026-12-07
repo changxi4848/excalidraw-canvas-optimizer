@@ -68,6 +68,27 @@ function scrollToPinScenePoint(sceneX, sceneY, viewportX, viewportY, nextZoom, a
   };
 }
 
+// src/theme.js
+var DARK_CANVAS = "#121212";
+function paperColor(appState, view2) {
+  const bg = appState && appState.viewBackgroundColor;
+  if (bg && bg !== "transparent" && bg !== "#transparent") return bg;
+  if (appState && appState.theme === "dark") return DARK_CANVAS;
+  try {
+    const el = view2 && view2.containerEl;
+    if (el) {
+      const c = getComputedStyle(el).backgroundColor;
+      if (c && c !== "rgba(0, 0, 0, 0)" && c !== "transparent") return c;
+    }
+  } catch (err) {
+  }
+  try {
+    if (document.body && document.body.classList.contains("theme-dark")) return DARK_CANVAS;
+  } catch (err) {
+  }
+  return "#ffffff";
+}
+
 // src/scene.js
 var HEX_RE = /^#([0-9a-f]{3,8})$/i;
 var RGB_RE = /^rgba?\(([^)]+)\)$/i;
@@ -659,21 +680,21 @@ function clampScale(scale) {
   if (!Number.isFinite(scale) || scale <= 0) return 1;
   return scale < MIN_MAP_SCALE ? MIN_MAP_SCALE : scale > MAX_MAP_SCALE ? MAX_MAP_SCALE : scale;
 }
-function toWorld(view, x, y) {
-  return { x: (x - view.ox) / view.scale, y: (y - view.oy) / view.scale };
+function toWorld(view2, x, y) {
+  return { x: (x - view2.ox) / view2.scale, y: (y - view2.oy) / view2.scale };
 }
-function panelWorldRect(view, width, height) {
+function panelWorldRect(view2, width, height) {
   return {
-    x: -view.ox / view.scale,
-    y: -view.oy / view.scale,
-    width: width / view.scale,
-    height: height / view.scale
+    x: -view2.ox / view2.scale,
+    y: -view2.oy / view2.scale,
+    width: width / view2.scale,
+    height: height / view2.scale
   };
 }
-function zoomAround(view, px, py, factor) {
-  const scale = clampScale(view.scale * factor);
-  if (Math.abs(scale - view.scale) < 1e-9) return { ...view };
-  const world = toWorld(view, px, py);
+function zoomAround(view2, px, py, factor) {
+  const scale = clampScale(view2.scale * factor);
+  if (Math.abs(scale - view2.scale) < 1e-9) return { ...view2 };
+  const world = toWorld(view2, px, py);
   return { scale, ox: px - world.x * scale, oy: py - world.y * scale };
 }
 function fitScale(bounds, width, height, padding = 6) {
@@ -689,8 +710,8 @@ function viewForBounds(bounds, width, height, padding = 6) {
   const cy = (bounds.y || 0) + (bounds.height || 0) / 2;
   return { scale, ox: width / 2 - cx * scale, oy: height / 2 - cy * scale };
 }
-function centerOnPoint(view, wx, wy, width, height) {
-  return { scale: view.scale, ox: width / 2 - wx * view.scale, oy: height / 2 - wy * view.scale };
+function centerOnPoint(view2, wx, wy, width, height) {
+  return { scale: view2.scale, ox: width / 2 - wx * view2.scale, oy: height / 2 - wy * view2.scale };
 }
 function expandRect(rect, factorX, factorY) {
   const dw = Math.abs(rect.width) * factorX;
@@ -772,9 +793,9 @@ var MinimapPanel = class {
   }
   /* ------------------------------------------------------------ 生命期 */
   mount() {
-    const view = this.leafView;
-    if (!view || !view.containerEl) return false;
-    this.host = view.containerEl;
+    const view2 = this.leafView;
+    if (!view2 || !view2.containerEl) return false;
+    this.host = view2.containerEl;
     this.host.classList.add("emm-host");
     this.el = document.createElement("div");
     this.el.className = "emm-panel";
@@ -1160,8 +1181,8 @@ var MinimapPanel = class {
   recenter(animate = true) {
     if (!this._viewReady) return;
     const size = this.measure();
-    const view = this.leafView;
-    const api = view && view.excalidrawAPI;
+    const view2 = this.leafView;
+    const api = view2 && view2.excalidrawAPI;
     const st = api && typeof api.getAppState === "function" ? api.getAppState() : null;
     if (st) this._viewport = visibleSceneRect(st, size);
     const vp = this._viewport;
@@ -1506,8 +1527,8 @@ var MinimapPanel = class {
   /* ------------------------------------------------------------ 绘制 */
   /** 场景画布的真实 CSS 尺寸：侧边栏开合时 appState 里的宽高会滞后，直接量 DOM 最可靠 */
   sceneSize() {
-    const view = this.leafView;
-    const c = view && view.containerEl ? view.containerEl.querySelector("canvas.excalidraw__canvas.static") || view.containerEl.querySelector("canvas.excalidraw__canvas") : null;
+    const view2 = this.leafView;
+    const c = view2 && view2.containerEl ? view2.containerEl.querySelector("canvas.excalidraw__canvas.static") || view2.containerEl.querySelector("canvas.excalidraw__canvas") : null;
     if (c && c.clientWidth > 10 && c.clientHeight > 10) {
       return { width: c.clientWidth, height: c.clientHeight };
     }
@@ -1532,7 +1553,7 @@ var MinimapPanel = class {
   }
   theme() {
     const st = this._st;
-    const background = st && st.viewBackgroundColor || "#ffffff";
+    const background = paperColor(st, this.leafView);
     const light = isLightColor(background);
     return {
       background,
@@ -1545,20 +1566,20 @@ var MinimapPanel = class {
   /** 重建离屏地图位图：只覆盖"当前窗口 + 一圈余量"。 */
   renderLayer(now) {
     const size = this.measure();
-    const view = this.mapView;
-    const panelWorld = panelWorldRect(view, size.width, size.height);
+    const view2 = this.mapView;
+    const panelWorld = panelWorldRect(view2, size.width, size.height);
     const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     const scene = this._sceneBox;
     let cover = null;
     if (scene) {
       const full = expandRect(scene, 0.05, 0.05);
-      const fullPixels = full.width * view.scale * dpr * (full.height * view.scale * dpr);
+      const fullPixels = full.width * view2.scale * dpr * (full.height * view2.scale * dpr);
       if (fullPixels <= MAX_LAYER_PIXELS * 0.85) cover = full;
     }
     if (!cover) {
       let margin = COVERAGE_MARGIN;
       cover = expandRect(panelWorld, margin, margin);
-      while (cover.width * view.scale * dpr * cover.height * view.scale * dpr > MAX_LAYER_PIXELS && margin > 0.02) {
+      while (cover.width * view2.scale * dpr * cover.height * view2.scale * dpr > MAX_LAYER_PIXELS && margin > 0.02) {
         margin *= 0.6;
         cover = expandRect(panelWorld, margin, margin);
       }
@@ -1570,8 +1591,8 @@ var MinimapPanel = class {
       const y2 = Math.max(cover.y + cover.height, panelWorld.y + panelWorld.height);
       cover = { x: x1, y: y1, width: x2 - x1, height: y2 - y1 };
     }
-    const cssW = Math.max(1, Math.round(cover.width * view.scale));
-    const cssH = Math.max(1, Math.round(cover.height * view.scale));
+    const cssW = Math.max(1, Math.round(cover.width * view2.scale));
+    const cssH = Math.max(1, Math.round(cover.height * view2.scale));
     if (!this._layer) this._layer = document.createElement("canvas");
     if (this._layer.width !== Math.round(cssW * dpr) || this._layer.height !== Math.round(cssH * dpr)) {
       this._layer.width = Math.round(cssW * dpr);
@@ -1580,7 +1601,7 @@ var MinimapPanel = class {
     }
     if (!this._layerCtx) this._layerCtx = this._layer.getContext("2d");
     const theme = this.theme();
-    const layerFit = { scale: view.scale, tx: -cover.x * view.scale, ty: -cover.y * view.scale };
+    const layerFit = { scale: view2.scale, tx: -cover.x * view2.scale, ty: -cover.y * view2.scale };
     const selection = this.settings.highlightSelection ? this.selectionSet(this._st) : null;
     drawScene(
       this._layerCtx,
@@ -1600,7 +1621,7 @@ var MinimapPanel = class {
       }
     );
     this._layerCover = cover;
-    this._layerScale = view.scale;
+    this._layerScale = view2.scale;
     this._layerDirty = false;
     this._layerAt = now;
   }
@@ -1609,7 +1630,7 @@ var MinimapPanel = class {
     if (!this.ctx || !this._viewReady) return;
     const size = this.measure();
     const dpr = this.ensureCanvasSize(size.width, size.height);
-    const view = this.mapView;
+    const view2 = this.mapView;
     const theme = this.theme();
     const ctx = this.ctx;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1618,9 +1639,9 @@ var MinimapPanel = class {
     ctx.fillRect(0, 0, size.width, size.height);
     const cover = this._layerCover;
     if (this._layer && cover && this._layer.width > 0) {
-      const dx = cover.x * view.scale + view.ox;
-      const dy = cover.y * view.scale + view.oy;
-      ctx.drawImage(this._layer, 0, 0, this._layer.width, this._layer.height, dx, dy, cover.width * view.scale, cover.height * view.scale);
+      const dx = cover.x * view2.scale + view2.ox;
+      const dy = cover.y * view2.scale + view2.oy;
+      ctx.drawImage(this._layer, 0, 0, this._layer.width, this._layer.height, dx, dy, cover.width * view2.scale, cover.height * view2.scale);
     }
     this.updateBox(theme);
     this._painted = true;
@@ -1629,17 +1650,20 @@ var MinimapPanel = class {
   /** 蓝框 = 当前主画布视口；用 transform 移动，不碰 canvas。 */
   updateBox(theme) {
     if (!this.box) return;
+    if (this.el && this.el.style.background !== theme.background) {
+      this.el.style.background = theme.background;
+    }
     const vp = this._viewport;
     if (!vp) {
       this.box.style.display = "none";
       if (this.dimLayer) this.dimLayer.style.display = "none";
       return;
     }
-    const view = this.mapView;
-    const w = Math.max(vp.width * view.scale, 2);
-    const h = Math.max(vp.height * view.scale, 2);
-    let x = vp.x * view.scale + view.ox;
-    let y = vp.y * view.scale + view.oy;
+    const view2 = this.mapView;
+    const w = Math.max(vp.width * view2.scale, 2);
+    const h = Math.max(vp.height * view2.scale, 2);
+    let x = vp.x * view2.scale + view2.ox;
+    let y = vp.y * view2.scale + view2.oy;
     if (this._optimistic && this._dragMode === "pan") {
       x = this._optimistic.x - w / 2;
       y = this._optimistic.y - h / 2;
@@ -1703,9 +1727,9 @@ var MinimapPanel = class {
   tick(now, force) {
     if (!this.el || !this.el.isConnected) return false;
     if (this.el.clientWidth < 8) return false;
-    const view = this.leafView;
-    if (!view || view.getViewType && view.getViewType() !== "excalidraw") return false;
-    const api = view.excalidrawAPI;
+    const view2 = this.leafView;
+    if (!view2 || view2.getViewType && view2.getViewType() !== "excalidraw") return false;
+    const api = view2.excalidrawAPI;
     if (!api || typeof api.getSceneElements !== "function") {
       this.renderPlaceholder("\u7B49\u5F85\u753B\u5E03\u52A0\u8F7D\u2026");
       return false;
@@ -2136,16 +2160,16 @@ var SmoothZoom = class {
     return v;
   }
   /** 场景画布：静态层 + 交互层 */
-  sceneCanvases(view) {
-    const list = Array.from(view.containerEl.querySelectorAll("canvas.excalidraw__canvas"));
+  sceneCanvases(view2) {
+    const list = Array.from(view2.containerEl.querySelectorAll("canvas.excalidraw__canvas"));
     if (!list.length) return null;
     const base = list.find((c) => c.classList.contains("static")) || list[0];
     return { base, all: list };
   }
   /* ------------------------------------------------------------ 冻结 */
-  begin(view, api, mode, ev) {
+  begin(view2, api, mode, ev) {
     const st = api.getAppState();
-    const cvs = this.sceneCanvases(view);
+    const cvs = this.sceneCanvases(view2);
     if (!cvs) return false;
     const base = cvs.base;
     const rect = base.getBoundingClientRect();
@@ -2154,7 +2178,7 @@ var SmoothZoom = class {
     const cached = this._snapCache;
     let reuse = null;
     const idle = this._idleSnap;
-    if (idle && idle.view === view && idle.at > (this._lastCommitAt || 0) && performance.now() - idle.at < 1500) reuse = idle;
+    if (idle && idle.view === view2 && idle.at > (this._lastCommitAt || 0) && performance.now() - idle.at < 1500) reuse = idle;
     if (reuse) snap = reuse.snap;
     try {
       if (!snap) {
@@ -2187,7 +2211,7 @@ var SmoothZoom = class {
     const baseScrollX = reuse ? reuse.scrollX0 : st.scrollX;
     const baseScrollY = reuse ? reuse.scrollY0 : st.scrollY;
     this.session = {
-      view,
+      view: view2,
       api,
       mode,
       base,
@@ -2323,7 +2347,7 @@ var SmoothZoom = class {
       const scale = Math.min(maxPx / b.width, maxPx / b.height, s.zoom0);
       let cv = null;
       try {
-        cv = buildUnderlay(els, b, scale, cur.api.getAppState().viewBackgroundColor || "#ffffff", this.imgCache, s.zoom || 1);
+        cv = buildUnderlay(els, b, scale, paperColor(cur.api.getAppState(), cur.view), this.imgCache, s.zoom || 1);
       } catch (err) {
         console.warn("[smooth-zoom] underlay failed", err);
         return;
@@ -2458,14 +2482,14 @@ var SmoothZoom = class {
   onWheel(ev) {
     if (!this.enabled) return;
     if (ev.target && ev.target.closest && ev.target.closest(".emm-panel")) return;
-    const view = this.view();
-    if (!view) return;
-    const api = view.excalidrawAPI;
+    const view2 = this.view();
+    if (!view2) return;
+    const api = view2.excalidrawAPI;
     if (!api) return;
-    if (!view.containerEl.contains(ev.target)) return;
+    if (!view2.containerEl.contains(ev.target)) return;
     this._anchorCenter = this.settings.centerAnchor !== false;
     const zoomGesture = ev.ctrlKey || ev.metaKey;
-    if (!this.session && !this.begin(view, api, zoomGesture ? "zoom" : "pan", ev)) return;
+    if (!this.session && !this.begin(view2, api, zoomGesture ? "zoom" : "pan", ev)) return;
     const s = this.session;
     if (!s) return;
     ev.preventDefault();
@@ -2556,8 +2580,8 @@ var SmoothZoom = class {
     }
   }
   /** 活动视图里最近的可滚动元素（PDF、Markdown、列表等） */
-  scrollableOf(view) {
-    const root = view && view.containerEl;
+  scrollableOf(view2) {
+    const root = view2 && view2.containerEl;
     if (!root) return null;
     const cands = [
       root.querySelector(".cm-scroller"),
@@ -2692,7 +2716,7 @@ var SmoothZoom = class {
     if (!b) return null;
     const maxPx = 1500;
     const scale = Math.min(maxPx / b.width, maxPx / b.height, 1);
-    const cv = buildUnderlay(els, b, scale, api.getAppState().viewBackgroundColor || "#ffffff", this.imgCache);
+    const cv = buildUnderlay(els, b, scale, paperColor(api.getAppState(), view), this.imgCache);
     this._underlay = { cv, cover: b, scale, key: this.underlayKey(els) };
     return this._underlay;
   }
@@ -2707,11 +2731,11 @@ var SmoothZoom = class {
       return;
     }
     if (this._lastCommitAt && performance.now() - this._lastCommitAt < 250) return;
-    const view = this.view();
-    if (!view) return;
-    const api = view.excalidrawAPI;
+    const view2 = this.view();
+    if (!view2) return;
+    const api = view2.excalidrawAPI;
     if (!api) return;
-    const cvs = this.sceneCanvases(view);
+    const cvs = this.sceneCanvases(view2);
     if (!cvs) return;
     const base = cvs.base;
     if (!base.width) return;
@@ -2736,7 +2760,7 @@ var SmoothZoom = class {
     } catch (err) {
       return;
     }
-    this._idleSnap = { snap: c, view, zoom0: st.zoom && st.zoom.value || 1, scrollX0: st.scrollX, scrollY0: st.scrollY, at: performance.now() };
+    this._idleSnap = { snap: c, view: view2, zoom0: st.zoom && st.zoom.value || 1, scrollX0: st.scrollX, scrollY0: st.scrollY, at: performance.now() };
     try {
       const els = api.getSceneElements() || [];
       const key = this.underlayKey(els);
@@ -2749,9 +2773,9 @@ var SmoothZoom = class {
   }
   freezeForPan() {
     if (!this.enabled) return false;
-    const view = this.view();
-    if (!view) return false;
-    const api = view.excalidrawAPI;
+    const view2 = this.view();
+    if (!view2) return false;
+    const api = view2.excalidrawAPI;
     if (!api) return false;
     if (this.session) {
       const s0 = this.session;
@@ -2762,7 +2786,7 @@ var SmoothZoom = class {
       s0.scrollY0 = s0.scrollY;
       return true;
     }
-    return this.begin(view, api, "pan", null);
+    return this.begin(view2, api, "pan", null);
   }
   onPointerDown(ev) {
     if (!this.enabled) return;
@@ -2783,9 +2807,9 @@ var SmoothZoom = class {
       ev.stopPropagation();
       return;
     }
-    const view = this.view();
-    if (!view || !view.containerEl.contains(ev.target)) return;
-    const api = view.excalidrawAPI;
+    const view2 = this.view();
+    if (!view2 || !view2.containerEl.contains(ev.target)) return;
+    const api = view2.excalidrawAPI;
     if (!api) return;
     const tool = (api.getAppState().activeTool || {}).type;
     const pan = ev.button === 1 || this.spaceDown || tool === "hand";
@@ -2794,7 +2818,7 @@ var SmoothZoom = class {
     ev.stopPropagation();
     this.dragging = { id: ev.pointerId };
     if (!this.session && !this.freezeForPan()) {
-      this.retryPan = { view, api, x0: ev.clientX, y0: ev.clientY };
+      this.retryPan = { view: view2, api, x0: ev.clientX, y0: ev.clientY };
       return;
     }
     const s = this.session;
@@ -3222,10 +3246,10 @@ var ExcalidrawMinimapPlugin = class extends import_obsidian2.Plugin {
       name: "\u5207\u6362\u5F62\u72B6\u9762\u677F\uFF08Tray \u6A21\u5F0F\u5DE6\u4E0B\u89D2\u201C\u7F16\u8F91\u201D\uFF09",
       checkCallback: (checking) => {
         const leaf = this.activeLeaf();
-        const view = leaf && leaf.view;
-        if (!view || !view.getViewType || view.getViewType() !== EXCALIDRAW_VIEW || !view.containerEl) return false;
-        const footer = view.containerEl.querySelector("footer.App-toolbar");
-        const btn = footer && footer.querySelector('button[aria-label="\u7F16\u8F91"]') || footer && footer.querySelector('button[aria-label="\u5F62\u72B6"]') || view.containerEl.querySelector('button[aria-label="\u7F16\u8F91"]') || view.containerEl.querySelector('button[aria-label="\u5F62\u72B6"]');
+        const view2 = leaf && leaf.view;
+        if (!view2 || !view2.getViewType || view2.getViewType() !== EXCALIDRAW_VIEW || !view2.containerEl) return false;
+        const footer = view2.containerEl.querySelector("footer.App-toolbar");
+        const btn = footer && footer.querySelector('button[aria-label="\u7F16\u8F91"]') || footer && footer.querySelector('button[aria-label="\u5F62\u72B6"]') || view2.containerEl.querySelector('button[aria-label="\u7F16\u8F91"]') || view2.containerEl.querySelector('button[aria-label="\u5F62\u72B6"]');
         if (!btn) return false;
         if (!checking) btn.click();
         return true;
@@ -3303,9 +3327,9 @@ var ExcalidrawMinimapPlugin = class extends import_obsidian2.Plugin {
   }
   /** 设置页改"地图比例"：立刻套到所有面板上（不动它们的中心）。 */
   /** 关掉 Excalidraw 的"显示提示"：不同版本字段名不同，凡是带 hint 的布尔值一律关掉 */
-  suppressHints(view) {
-    if (!view || this.settings.suppressHints === false) return;
-    const api = view.excalidrawAPI;
+  suppressHints(view2) {
+    if (!view2 || this.settings.suppressHints === false) return;
+    const api = view2.excalidrawAPI;
     if (!api || typeof api.getAppState !== "function") return;
     try {
       const st = api.getAppState();
@@ -3430,8 +3454,8 @@ var ExcalidrawMinimapPlugin = class extends import_obsidian2.Plugin {
     }
     const live = new Set(leaves);
     for (const [leaf, panel] of Array.from(this.panels.entries())) {
-      const view = leaf.view;
-      const stale = !live.has(leaf) || !view || panel.leaf.view !== view || !view.containerEl || !view.containerEl.isConnected || !panel.el || !panel.el.isConnected || panel._container !== view.containerEl;
+      const view2 = leaf.view;
+      const stale = !live.has(leaf) || !view2 || panel.leaf.view !== view2 || !view2.containerEl || !view2.containerEl.isConnected || !panel.el || !panel.el.isConnected || panel._container !== view2.containerEl;
       if (stale) {
         panel.unmount();
         this.panels.delete(leaf);
@@ -3484,8 +3508,8 @@ var ExcalidrawMinimapPlugin = class extends import_obsidian2.Plugin {
     const live = new Set(leaves);
     const replace = this.settings.replaceMinimap !== false;
     for (const [leaf, bridge] of Array.from(this.bridges.entries())) {
-      const view = leaf && leaf.view;
-      if (!replace || !live.has(leaf) || !view || bridge.view !== view || !view.containerEl) {
+      const view2 = leaf && leaf.view;
+      if (!replace || !live.has(leaf) || !view2 || bridge.view !== view2 || !view2.containerEl) {
         try {
           bridge.detach();
         } catch (err) {
@@ -3495,10 +3519,10 @@ var ExcalidrawMinimapPlugin = class extends import_obsidian2.Plugin {
     }
     if (!replace) return;
     for (const leaf of leaves) {
-      const view = leaf.view;
-      if (!view || !view.containerEl) continue;
+      const view2 = leaf.view;
+      if (!view2 || !view2.containerEl) continue;
       let bridge = this.bridges.get(leaf);
-      if (!bridge || bridge.view !== view) {
+      if (!bridge || bridge.view !== view2) {
         if (bridge) {
           try {
             bridge.detach();
@@ -3541,8 +3565,8 @@ var ExcalidrawMinimapPlugin = class extends import_obsidian2.Plugin {
   }
   toggleActive() {
     const leaf = this.activeLeaf();
-    const view = leaf && leaf.view;
-    if (!view || !view.getViewType || view.getViewType() !== EXCALIDRAW_VIEW) {
+    const view2 = leaf && leaf.view;
+    if (!view2 || !view2.getViewType || view2.getViewType() !== EXCALIDRAW_VIEW) {
       new import_obsidian2.Notice("\u8BF7\u5148\u6253\u5F00\u4E00\u5F20 Excalidraw \u753B\u5E03");
       return;
     }
@@ -3557,8 +3581,8 @@ var ExcalidrawMinimapPlugin = class extends import_obsidian2.Plugin {
   }
   /** 指定画布 leaf 的面板开关（左下角原生按钮和命令都走这里）。 */
   toggleLeaf(leaf) {
-    const view = leaf && leaf.view;
-    if (!view || !view.getViewType || view.getViewType() !== EXCALIDRAW_VIEW) return;
+    const view2 = leaf && leaf.view;
+    if (!view2 || !view2.getViewType || view2.getViewType() !== EXCALIDRAW_VIEW) return;
     const showing = this.shouldShow(leaf);
     this.leafState.set(leaf, showing ? "hide" : "show");
     this.safe("navigator", () => this.sync());
@@ -3612,40 +3636,40 @@ var ExcalidrawMinimapPlugin = class extends import_obsidian2.Plugin {
     this.checkViewportCalibration();
   }
   /* --------------------------------------------------------- 视口操作 */
-  canvasSizeOf(view, appState) {
+  canvasSizeOf(view2, appState) {
     const size = viewportSizeOf(appState, null);
     if (size.width > 1 && size.height > 1) return size;
-    const canvas = view.containerEl && view.containerEl.querySelector("canvas");
+    const canvas = view2.containerEl && view2.containerEl.querySelector("canvas");
     if (canvas && canvas.clientWidth > 1) {
       return { width: canvas.clientWidth, height: canvas.clientHeight };
     }
     return { width: 800, height: 600 };
   }
-  panTo(view, sceneX, sceneY) {
-    const api = view && view.excalidrawAPI;
+  panTo(view2, sceneX, sceneY) {
+    const api = view2 && view2.excalidrawAPI;
     if (!api || typeof api.getAppState !== "function") return;
     const st = api.getAppState();
     if (!st) return;
-    const size = this.canvasSizeOf(view, st);
+    const size = this.canvasSizeOf(view2, st);
     const zoom = zoomOf(st);
     const scrollX = size.width / (2 * zoom) - sceneX;
     const scrollY = size.height / (2 * zoom) - sceneY;
-    this.applyViewport(view, { scrollX, scrollY }, { x: sceneX, y: sceneY });
-    this.queueVerify(view, scrollX, scrollY);
+    this.applyViewport(view2, { scrollX, scrollY }, { x: sceneX, y: sceneY });
+    this.queueVerify(view2, scrollX, scrollY);
   }
-  zoomAt(view, scenePoint, viewportX, viewportY, nextZoom) {
-    const api = view && view.excalidrawAPI;
+  zoomAt(view2, scenePoint, viewportX, viewportY, nextZoom) {
+    const api = view2 && view2.excalidrawAPI;
     if (!api || typeof api.getAppState !== "function") return;
     const st = api.getAppState();
     if (!st) return;
     const next = scrollToPinScenePoint(scenePoint.x, scenePoint.y, viewportX, viewportY, nextZoom, st);
-    this.applyViewport(view, next, null);
+    this.applyViewport(view2, next, null);
   }
   /** 小地图的"回到全部内容"：等价于主画布的 Shift+1，但不需要先点到画布。 */
   fitViewport() {
     const leaf = this.activeLeaf();
-    const view = leaf && leaf.view;
-    const api = view && view.excalidrawAPI;
+    const view2 = leaf && leaf.view;
+    const api = view2 && view2.excalidrawAPI;
     if (!api || typeof api.getSceneElements !== "function") return;
     if (typeof api.scrollToContent === "function") {
       const els = (api.getSceneElements() || []).filter((el) => el && !el.isDeleted);
@@ -3653,8 +3677,8 @@ var ExcalidrawMinimapPlugin = class extends import_obsidian2.Plugin {
       return;
     }
   }
-  applyViewport(view, patch, anchor) {
-    const api = view && view.excalidrawAPI;
+  applyViewport(view2, patch, anchor) {
+    const api = view2 && view2.excalidrawAPI;
     if (!api) return false;
     if (this.panMethod === "setViewport" && anchor && typeof api.setViewport === "function" && !Number.isFinite(patch.zoom)) {
       try {
@@ -3681,9 +3705,9 @@ var ExcalidrawMinimapPlugin = class extends import_obsidian2.Plugin {
    * 不同 Excalidraw 版本对"用 updateScene 改 scrollX/Y"的支持不完全一致。
    * 第一次平移后核对一下真实视口：没动就自动切到官方 setViewport。
    */
-  queueVerify(view, expectedX, expectedY) {
+  queueVerify(view2, expectedX, expectedY) {
     if (this._verify && this._verify.confirmed) return;
-    this._verify = { view, expectedX, expectedY, at: Date.now(), confirmed: false };
+    this._verify = { view: view2, expectedX, expectedY, at: Date.now(), confirmed: false };
   }
   checkViewportCalibration() {
     const check = this._verify;
