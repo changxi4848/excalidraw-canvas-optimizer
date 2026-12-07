@@ -19,27 +19,60 @@ function firstOpaqueBackground(start) {
 
 const paperCache = new WeakMap();
 
+function sampleCanvasPaper(view) {
+  const c = view && view.containerEl && view.containerEl.querySelector("canvas.excalidraw__canvas.static");
+  if (!c || !c.width || !c.height) return null;
+  let ctx;
+  try { ctx = c.getContext("2d", { willReadFrequently: true }); } catch (err) { return null; }
+  const xs = [2, Math.round(c.width / 4), Math.round(c.width / 2), Math.round((c.width * 3) / 4), c.width - 3];
+  const ys = [2, Math.round(c.height / 4), Math.round(c.height / 2), Math.round((c.height * 3) / 4), c.height - 3];
+  const counts = new Map();
+  let opaque = 0;
+  for (const x of xs) {
+    for (const y of ys) {
+      try {
+        const d = ctx.getImageData(x, y, 1, 1).data;
+        if (d[3] < 16) continue;
+        opaque += 1;
+        const key = `${d[0]},${d[1]},${d[2]}`;
+        counts.set(key, (counts.get(key) || 0) + 1);
+      } catch (err) { /* ignore */ }
+    }
+  }
+  // 透明画布不能拿内容色当背景；要求至少一半采样点是不透明的
+  if (opaque < 13) return null;
+  let best = null;
+  let bestN = 0;
+  for (const [key, n] of counts) {
+    if (n > bestN) { bestN = n; best = key; }
+  }
+  return best ? `rgb(${best})` : null;
+}
+
 export function paperColor(appState, view) {
   const bg = appState && appState.viewBackgroundColor;
-  const key = `${bg}|${appState && appState.theme}`;
+  const dark = Boolean(appState && appState.theme === "dark");
+  const key = `${bg}|${dark ? "dark" : "light"}`;
   if (view) {
     const hit = paperCache.get(view);
-    if (hit && hit.key === key && performance.now() - hit.at < 1000) return hit.color;
+    if (hit && hit.key === key && performance.now() - hit.at < 800) return hit.color;
   }
-  const color = resolvePaperColor(appState, view);
+  const color = resolvePaperColor(appState, view, dark);
   if (view) paperCache.set(view, { key, color, at: performance.now() });
   return color;
 }
 
-function resolvePaperColor(appState, view) {
+function resolvePaperColor(appState, view, dark) {
   const bg = appState && appState.viewBackgroundColor;
-  const dark = Boolean(appState && appState.theme === "dark");
-  if (bg && bg !== "transparent" && bg !== "#transparent") {
-    // 画布真的刷了颜色：深色模式要和 Excalidraw 一样过一遍 applyDarkModeFilter
-    return dark ? applyDarkFilter(bg) : bg;
+
+  if (dark) {
+    // 深色模式唯一可信的是画布真实像素（Excalidraw 自己也可能在绘制时改色）
+    const sampled = sampleCanvasPaper(view);
+    if (sampled) return sampled;
+  } else if (bg && bg !== "transparent" && bg !== "#transparent") {
+    return bg;
   }
 
-  // 透明画布：露出来的是祖先元素的真实底色，已经是最终颜色，不再过滤
   try {
     const el = view && view.containerEl;
     const canvas = el && el.querySelector("canvas.excalidraw__canvas.static");

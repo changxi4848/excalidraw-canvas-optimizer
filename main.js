@@ -82,22 +82,61 @@ function firstOpaqueBackground(start) {
   return null;
 }
 var paperCache = /* @__PURE__ */ new WeakMap();
+function sampleCanvasPaper(view) {
+  const c = view && view.containerEl && view.containerEl.querySelector("canvas.excalidraw__canvas.static");
+  if (!c || !c.width || !c.height) return null;
+  let ctx;
+  try {
+    ctx = c.getContext("2d", { willReadFrequently: true });
+  } catch (err) {
+    return null;
+  }
+  const xs = [2, Math.round(c.width / 4), Math.round(c.width / 2), Math.round(c.width * 3 / 4), c.width - 3];
+  const ys = [2, Math.round(c.height / 4), Math.round(c.height / 2), Math.round(c.height * 3 / 4), c.height - 3];
+  const counts = /* @__PURE__ */ new Map();
+  let opaque = 0;
+  for (const x of xs) {
+    for (const y of ys) {
+      try {
+        const d = ctx.getImageData(x, y, 1, 1).data;
+        if (d[3] < 16) continue;
+        opaque += 1;
+        const key = `${d[0]},${d[1]},${d[2]}`;
+        counts.set(key, (counts.get(key) || 0) + 1);
+      } catch (err) {
+      }
+    }
+  }
+  if (opaque < 13) return null;
+  let best = null;
+  let bestN = 0;
+  for (const [key, n] of counts) {
+    if (n > bestN) {
+      bestN = n;
+      best = key;
+    }
+  }
+  return best ? `rgb(${best})` : null;
+}
 function paperColor(appState, view) {
   const bg = appState && appState.viewBackgroundColor;
-  const key = `${bg}|${appState && appState.theme}`;
+  const dark = Boolean(appState && appState.theme === "dark");
+  const key = `${bg}|${dark ? "dark" : "light"}`;
   if (view) {
     const hit = paperCache.get(view);
-    if (hit && hit.key === key && performance.now() - hit.at < 1e3) return hit.color;
+    if (hit && hit.key === key && performance.now() - hit.at < 800) return hit.color;
   }
-  const color = resolvePaperColor(appState, view);
+  const color = resolvePaperColor(appState, view, dark);
   if (view) paperCache.set(view, { key, color, at: performance.now() });
   return color;
 }
-function resolvePaperColor(appState, view) {
+function resolvePaperColor(appState, view, dark) {
   const bg = appState && appState.viewBackgroundColor;
-  const dark = Boolean(appState && appState.theme === "dark");
-  if (bg && bg !== "transparent" && bg !== "#transparent") {
-    return dark ? applyDarkFilter(bg) : bg;
+  if (dark) {
+    const sampled = sampleCanvasPaper(view);
+    if (sampled) return sampled;
+  } else if (bg && bg !== "transparent" && bg !== "#transparent") {
+    return bg;
   }
   try {
     const el = view && view.containerEl;
