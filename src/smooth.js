@@ -134,7 +134,13 @@ export class SmoothZoom {
       snap = document.createElement("canvas");
       snap.width = Math.max(1, Math.round(base.width * q));
       snap.height = Math.max(1, Math.round(base.height * q));
-      snap.getContext("2d").drawImage(base, 0, 0, snap.width, snap.height);
+      const sctx = snap.getContext("2d");
+      // 透明背景时 canvas 像素是透明的，不补底色就会露出后面更黑的容器
+      try {
+        sctx.fillStyle = paperColor(st, view);
+        sctx.fillRect(0, 0, snap.width, snap.height);
+      } catch (err) { /* ignore */ }
+      sctx.drawImage(base, 0, 0, snap.width, snap.height);
       }
     } catch (err) {
       return false;
@@ -723,7 +729,10 @@ export class SmoothZoom {
       c.height = hh;
     }
     try {
-      c.getContext("2d").drawImage(base, 0, 0, c.width, c.height);
+      const ictx = c.getContext("2d");
+      ictx.fillStyle = paperColor(st, view);
+      ictx.fillRect(0, 0, c.width, c.height);
+      ictx.drawImage(base, 0, 0, c.width, c.height);
     } catch (err) {
       return;
     }

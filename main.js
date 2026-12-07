@@ -2246,7 +2246,13 @@ var SmoothZoom = class {
         snap = document.createElement("canvas");
         snap.width = Math.max(1, Math.round(base.width * q));
         snap.height = Math.max(1, Math.round(base.height * q));
-        snap.getContext("2d").drawImage(base, 0, 0, snap.width, snap.height);
+        const sctx = snap.getContext("2d");
+        try {
+          sctx.fillStyle = paperColor(st, view2);
+          sctx.fillRect(0, 0, snap.width, snap.height);
+        } catch (err) {
+        }
+        sctx.drawImage(base, 0, 0, snap.width, snap.height);
       }
     } catch (err) {
       return false;
@@ -2815,7 +2821,10 @@ var SmoothZoom = class {
       c.height = hh;
     }
     try {
-      c.getContext("2d").drawImage(base, 0, 0, c.width, c.height);
+      const ictx = c.getContext("2d");
+      ictx.fillStyle = paperColor(st, view2);
+      ictx.fillRect(0, 0, c.width, c.height);
+      ictx.drawImage(base, 0, 0, c.width, c.height);
     } catch (err) {
       return;
     }
