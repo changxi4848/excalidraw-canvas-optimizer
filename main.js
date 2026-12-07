@@ -867,13 +867,6 @@ var MinimapPanel = class {
     this.canvas.className = "emm-canvas";
     this.box = document.createElement("div");
     this.box.className = "emm-box";
-    this.dimLayer = document.createElement("div");
-    this.dimLayer.className = "emm-dim";
-    this.dimParts = [0, 1, 2, 3].map(() => {
-      const part = document.createElement("div");
-      this.dimLayer.appendChild(part);
-      return part;
-    });
     this.bar = document.createElement("div");
     this.bar.className = "emm-bar";
     this.bar.title = "\u62D6\u52A8\u8FD9\u91CC\u79FB\u52A8\u5C0F\u5730\u56FE";
@@ -895,7 +888,7 @@ var MinimapPanel = class {
     this.zoomBar.appendChild(this.zoomKnob);
     this.badge = document.createElement("div");
     this.badge.className = "emm-badge";
-    this.el.append(this.canvas, this.dimLayer, this.box, this.bar, this.resetBtn, this.handle, this.zoomBar, this.badge);
+    this.el.append(this.canvas, this.box, this.bar, this.resetBtn, this.handle, this.zoomBar, this.badge);
     this.host.appendChild(this.el);
     this.ctx = this.canvas.getContext("2d", { alpha: true });
     this.applyLayout();
@@ -1711,22 +1704,28 @@ var MinimapPanel = class {
       const dy = cover.y * view.scale + view.oy;
       ctx.drawImage(this._layer, 0, 0, this._layer.width, this._layer.height, dx, dy, cover.width * view.scale, cover.height * view.scale);
     }
+    const box = this.viewportBox();
+    if (this.settings.showViewport && this._dragMode !== "pan" && box) {
+      const W = size.width;
+      const H = size.height;
+      const top = Math.max(0, Math.min(box.y, H));
+      const bottom = Math.max(0, Math.min(box.y + box.h, H));
+      const left = Math.max(0, Math.min(box.x, W));
+      const right = Math.max(0, Math.min(box.x + box.w, W));
+      ctx.fillStyle = theme.dim;
+      ctx.fillRect(0, 0, W, top);
+      ctx.fillRect(0, bottom, W, H - bottom);
+      ctx.fillRect(0, top, left, bottom - top);
+      ctx.fillRect(right, top, W - right, bottom - top);
+    }
     this.updateBox(theme);
     this._painted = true;
     this.updateBadge();
   }
-  /** 蓝框 = 当前主画布视口；用 transform 移动，不碰 canvas。 */
-  updateBox(theme) {
-    if (!this.box) return;
-    if (this.el && this.el.style.background !== theme.background) {
-      this.el.style.background = theme.background;
-    }
+  /** 蓝框在面板里的位置/尺寸（canvas 与 DOM 蓝框共用）。 */
+  viewportBox() {
     const vp = this._viewport;
-    if (!vp) {
-      this.box.style.display = "none";
-      if (this.dimLayer) this.dimLayer.style.display = "none";
-      return;
-    }
+    if (!vp) return null;
     const view = this.mapView;
     const w = Math.max(vp.width * view.scale, 2);
     const h = Math.max(vp.height * view.scale, 2);
@@ -1736,33 +1735,26 @@ var MinimapPanel = class {
       x = this._optimistic.x - w / 2;
       y = this._optimistic.y - h / 2;
     }
+    return { x, y, w, h };
+  }
+  /** 蓝框 = 当前主画布视口；用 transform 移动，压暗直接画在 canvas 上。 */
+  updateBox(theme) {
+    if (!this.box) return;
+    if (this.el && this.el.style.background !== theme.background) {
+      this.el.style.background = theme.background;
+    }
+    const box = this.viewportBox();
+    if (!box) {
+      this.box.style.display = "none";
+      return;
+    }
     this.box.style.display = "block";
-    this.box.style.width = `${w}px`;
-    this.box.style.height = `${h}px`;
-    this.box.style.transform = `translate(${x}px, ${y}px)`;
+    this.box.style.width = `${box.w}px`;
+    this.box.style.height = `${box.h}px`;
+    this.box.style.transform = `translate(${box.x}px, ${box.y}px)`;
     if (this._dimColor !== theme.dim) {
       this._dimColor = theme.dim;
-      this.dimLayer.style.setProperty("--emm-dim", theme.dim);
       this.box.style.borderColor = theme.accent;
-    }
-    const W = this.el.clientWidth;
-    const H = this.el.clientHeight;
-    const showDim = Boolean(this.settings.showViewport) && this._dragMode !== "pan";
-    this.dimLayer.style.display = showDim ? "block" : "none";
-    if (showDim) {
-      const place = (el, px, py, pw, ph) => {
-        el.style.transform = `translate(${px}px, ${py}px)`;
-        el.style.width = `${Math.max(pw, 0)}px`;
-        el.style.height = `${Math.max(ph, 0)}px`;
-      };
-      const top = Math.max(0, Math.min(y, H));
-      const bottom = Math.max(0, Math.min(y + h, H));
-      const left = Math.max(0, Math.min(x, W));
-      const right = Math.max(0, Math.min(x + w, W));
-      place(this.dimParts[0], 0, 0, W, top + 1);
-      place(this.dimParts[1], 0, bottom - 1, W, H - bottom + 1);
-      place(this.dimParts[2], 0, top, left + 1, bottom - top);
-      place(this.dimParts[3], right - 1, top, W - right + 1, bottom - top);
     }
   }
   selectionSet(st) {
@@ -2373,10 +2365,8 @@ var SmoothZoom = class {
   mountUnderlayFrom(cv, cover, scale) {
     const s = this.session;
     if (!s || !cv || !s.clip || !s.overlay) return false;
-    const holder = document.createElement("canvas");
-    holder.width = cv.width;
-    holder.height = cv.height;
-    holder.getContext("2d").drawImage(cv, 0, 0);
+    const holder = cv;
+    if (holder.parentElement) holder.parentElement.removeChild(holder);
     holder.style.cssText = "position:absolute;left:0;top:0;transform-origin:0 0;";
     holder.style.width = cv.width + "px";
     holder.style.height = cv.height + "px";
@@ -2459,17 +2449,7 @@ var SmoothZoom = class {
         return;
       }
       cur.underlayFor = els.length + ":" + cur.zoom0;
-      cur.underlay = { cv, cover: b, scale };
-      const holder = document.createElement("canvas");
-      holder.width = cv.width;
-      holder.height = cv.height;
-      holder.getContext("2d").drawImage(cv, 0, 0);
-      holder.style.cssText = "position:absolute;left:0;top:0;transform-origin:0 0;";
-      holder.style.width = cv.width + "px";
-      holder.style.height = cv.height + "px";
-      if (cur.clip && cur.overlay) cur.clip.insertBefore(holder, cur.overlay);
-      cur.underlayEl = holder;
-      this.positionUnderlay();
+      this.mountUnderlayFrom(cv, b, scale);
     }, 40);
   }
   positionUnderlay() {
@@ -2879,6 +2859,14 @@ var SmoothZoom = class {
       c.width = ww;
       c.height = hh;
     }
+    const els = api.getSceneElements() || [];
+    const underKey = this.underlayKey(els);
+    const zoom = st.zoom && st.zoom.value || 1;
+    const snapKey = [view, zoom, st.scrollX, st.scrollY, st.theme, st.viewBackgroundColor, underKey, base.width, base.height].join("|");
+    if (this._idleSnap && this._idleSnapKey === snapKey) {
+      this._idleSnap.at = performance.now();
+      return;
+    }
     try {
       const ictx = c.getContext("2d");
       ictx.fillStyle = paperColor(st, view);
@@ -2887,14 +2875,12 @@ var SmoothZoom = class {
     } catch (err) {
       return;
     }
-    this._idleSnap = { snap: c, view, zoom0: st.zoom && st.zoom.value || 1, scrollX0: st.scrollX, scrollY0: st.scrollY, at: performance.now() };
+    this._idleSnap = { snap: c, view, zoom0: zoom, scrollX0: st.scrollX, scrollY0: st.scrollY, at: performance.now() };
+    this._idleSnapKey = snapKey;
     try {
-      const els = api.getSceneElements() || [];
-      const key = this.underlayKey(els);
       const theme = st.theme;
       const bg = st.viewBackgroundColor;
-      const zoom = st.zoom && st.zoom.value || 1;
-      const stale = !this._underlay || this._underlay.key !== key || this._underlay.view !== view || Math.abs(this._underlay.zoom0 - zoom) > 1e-3 || this._underlay.theme !== theme || this._underlay.bg !== bg;
+      const stale = !this._underlay || this._underlay.key !== underKey || this._underlay.view !== view || Math.abs(this._underlay.zoom0 - zoom) > 1e-3 || this._underlay.theme !== theme || this._underlay.bg !== bg;
       if (stale) {
         this.ensureImages(api);
         this.buildUnderlayNow(api, view);
@@ -3482,8 +3468,8 @@ function startDiagnostics(plugin) {
     plugin.diagStatus = item;
   } catch (err) {
   }
-  setTimeout(run, 2500);
-  const timer = setInterval(run, 2e4);
+  setTimeout(run, 4e3);
+  const timer = setInterval(run, 6e4);
   plugin.register(() => clearInterval(timer));
 }
 

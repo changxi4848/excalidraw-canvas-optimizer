@@ -129,15 +129,6 @@ export class MinimapPanel {
     this.box = document.createElement("div");
     this.box.className = "emm-box";
 
-    // 压暗用 4 块实心 div：比 9999px 的 box-shadow 便宜得多，而且不产生巨大图层
-    this.dimLayer = document.createElement("div");
-    this.dimLayer.className = "emm-dim";
-    this.dimParts = [0, 1, 2, 3].map(() => {
-      const part = document.createElement("div");
-      this.dimLayer.appendChild(part);
-      return part;
-    });
-
     this.bar = document.createElement("div");
     this.bar.className = "emm-bar";
     this.bar.title = "拖动这里移动小地图";
@@ -164,7 +155,7 @@ export class MinimapPanel {
     this.badge = document.createElement("div");
     this.badge.className = "emm-badge";
 
-    this.el.append(this.canvas, this.dimLayer, this.box, this.bar, this.resetBtn, this.handle, this.zoomBar, this.badge);
+    this.el.append(this.canvas, this.box, this.bar, this.resetBtn, this.handle, this.zoomBar, this.badge);
     this.host.appendChild(this.el);
 
     this.ctx = this.canvas.getContext("2d", { alpha: true });
@@ -1082,23 +1073,30 @@ export class MinimapPanel {
       ctx.drawImage(this._layer, 0, 0, this._layer.width, this._layer.height, dx, dy, cover.width * view.scale, cover.height * view.scale);
     }
 
+    const box = this.viewportBox();
+    if (this.settings.showViewport && this._dragMode !== "pan" && box) {
+      const W = size.width;
+      const H = size.height;
+      const top = Math.max(0, Math.min(box.y, H));
+      const bottom = Math.max(0, Math.min(box.y + box.h, H));
+      const left = Math.max(0, Math.min(box.x, W));
+      const right = Math.max(0, Math.min(box.x + box.w, W));
+      ctx.fillStyle = theme.dim;
+      ctx.fillRect(0, 0, W, top);
+      ctx.fillRect(0, bottom, W, H - bottom);
+      ctx.fillRect(0, top, left, bottom - top);
+      ctx.fillRect(right, top, W - right, bottom - top);
+    }
+
     this.updateBox(theme);
     this._painted = true;
     this.updateBadge();
   }
 
-  /** 蓝框 = 当前主画布视口；用 transform 移动，不碰 canvas。 */
-  updateBox(theme) {
-    if (!this.box) return;
-    if (this.el && this.el.style.background !== theme.background) {
-      this.el.style.background = theme.background;
-    }
+  /** 蓝框在面板里的位置/尺寸（canvas 与 DOM 蓝框共用）。 */
+  viewportBox() {
     const vp = this._viewport;
-    if (!vp) {
-      this.box.style.display = "none";
-      if (this.dimLayer) this.dimLayer.style.display = "none";
-      return;
-    }
+    if (!vp) return null;
     const view = this.mapView;
     const w = Math.max(vp.width * view.scale, 2);
     const h = Math.max(vp.height * view.scale, 2);
@@ -1108,36 +1106,27 @@ export class MinimapPanel {
       x = this._optimistic.x - w / 2;
       y = this._optimistic.y - h / 2;
     }
-    this.box.style.display = "block";
-    this.box.style.width = `${w}px`;
-    this.box.style.height = `${h}px`;
-    this.box.style.transform = `translate(${x}px, ${y}px)`;
+    return { x, y, w, h };
+  }
 
-    // 颜色只在真的变化时写，避免每帧样式失效
+  /** 蓝框 = 当前主画布视口；用 transform 移动，压暗直接画在 canvas 上。 */
+  updateBox(theme) {
+    if (!this.box) return;
+    if (this.el && this.el.style.background !== theme.background) {
+      this.el.style.background = theme.background;
+    }
+    const box = this.viewportBox();
+    if (!box) {
+      this.box.style.display = "none";
+      return;
+    }
+    this.box.style.display = "block";
+    this.box.style.width = `${box.w}px`;
+    this.box.style.height = `${box.h}px`;
+    this.box.style.transform = `translate(${box.x}px, ${box.y}px)`;
     if (this._dimColor !== theme.dim) {
       this._dimColor = theme.dim;
-      this.dimLayer.style.setProperty("--emm-dim", theme.dim);
       this.box.style.borderColor = theme.accent;
-    }
-
-    const W = this.el.clientWidth;
-    const H = this.el.clientHeight;
-    const showDim = Boolean(this.settings.showViewport) && this._dragMode !== "pan";
-    this.dimLayer.style.display = showDim ? "block" : "none";
-    if (showDim) {
-      const place = (el, px, py, pw, ph) => {
-        el.style.transform = `translate(${px}px, ${py}px)`;
-        el.style.width = `${Math.max(pw, 0)}px`;
-        el.style.height = `${Math.max(ph, 0)}px`;
-      };
-      const top = Math.max(0, Math.min(y, H));
-      const bottom = Math.max(0, Math.min(y + h, H));
-      const left = Math.max(0, Math.min(x, W));
-      const right = Math.max(0, Math.min(x + w, W));
-      place(this.dimParts[0], 0, 0, W, top + 1);
-      place(this.dimParts[1], 0, bottom - 1, W, H - bottom + 1);
-      place(this.dimParts[2], 0, top, left + 1, bottom - top);
-      place(this.dimParts[3], right - 1, top, W - right + 1, bottom - top);
     }
   }
 

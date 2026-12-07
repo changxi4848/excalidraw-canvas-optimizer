@@ -257,10 +257,9 @@ export class SmoothZoom {
   mountUnderlayFrom(cv, cover, scale) {
     const s = this.session;
     if (!s || !cv || !s.clip || !s.overlay) return false;
-    const holder = document.createElement("canvas");
-    holder.width = cv.width;
-    holder.height = cv.height;
-    holder.getContext("2d").drawImage(cv, 0, 0);
+    // 直接复用这张 canvas，不再每次起手都整张 drawImage 拷一遍
+    const holder = cv;
+    if (holder.parentElement) holder.parentElement.removeChild(holder);
     holder.style.cssText = "position:absolute;left:0;top:0;transform-origin:0 0;";
     holder.style.width = cv.width + "px";
     holder.style.height = cv.height + "px";
@@ -337,17 +336,7 @@ export class SmoothZoom {
         return;
       }
       cur.underlayFor = els.length + ":" + cur.zoom0;
-      cur.underlay = { cv, cover: b, scale };
-      const holder = document.createElement("canvas");
-      holder.width = cv.width;
-      holder.height = cv.height;
-      holder.getContext("2d").drawImage(cv, 0, 0);
-      holder.style.cssText = "position:absolute;left:0;top:0;transform-origin:0 0;";
-      holder.style.width = cv.width + "px";
-      holder.style.height = cv.height + "px";
-      if (cur.clip && cur.overlay) cur.clip.insertBefore(holder, cur.overlay);
-      cur.underlayEl = holder;
-      this.positionUnderlay();
+      this.mountUnderlayFrom(cv, b, scale);
     }, 40);
   }
 
@@ -768,6 +757,14 @@ export class SmoothZoom {
       c.width = ww;
       c.height = hh;
     }
+    const els = api.getSceneElements() || [];
+    const underKey = this.underlayKey(els);
+    const zoom = (st.zoom && st.zoom.value) || 1;
+    const snapKey = [view, zoom, st.scrollX, st.scrollY, st.theme, st.viewBackgroundColor, underKey, base.width, base.height].join("|");
+    if (this._idleSnap && this._idleSnapKey === snapKey) {
+      this._idleSnap.at = performance.now();
+      return;
+    }
     try {
       const ictx = c.getContext("2d");
       ictx.fillStyle = paperColor(st, view);
@@ -776,16 +773,14 @@ export class SmoothZoom {
     } catch (err) {
       return;
     }
-    this._idleSnap = { snap: c, view, zoom0: (st.zoom && st.zoom.value) || 1, scrollX0: st.scrollX, scrollY0: st.scrollY, at: performance.now() };
+    this._idleSnap = { snap: c, view, zoom0: zoom, scrollX0: st.scrollX, scrollY0: st.scrollY, at: performance.now() };
+    this._idleSnapKey = snapKey;
     // 同时把底图预备好，手势一来直接用
     try {
-      const els = api.getSceneElements() || [];
-      const key = this.underlayKey(els);
       const theme = st.theme;
       const bg = st.viewBackgroundColor;
-      const zoom = (st.zoom && st.zoom.value) || 1;
       const stale = !this._underlay ||
-        this._underlay.key !== key ||
+        this._underlay.key !== underKey ||
         this._underlay.view !== view ||
         Math.abs(this._underlay.zoom0 - zoom) > 1e-3 ||
         this._underlay.theme !== theme ||

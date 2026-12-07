@@ -164,7 +164,7 @@ export function startDiagnostics(plugin) {
     plugin.diagStatus = item;
   } catch (err) { /* ignore */ }
 
-  setTimeout(run, 2500);
-  const timer = setInterval(run, 20000);
+  setTimeout(run, 4000);
+  const timer = setInterval(run, 60000);
   plugin.register(() => clearInterval(timer));
 }

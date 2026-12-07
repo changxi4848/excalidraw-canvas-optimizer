@@ -42,21 +42,6 @@
 }
 
 /* 压暗层：4 块实心 div，跟着蓝框的边界走 */
-.emm-dim {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.emm-dim > div {
-  position: absolute;
-  left: 0;
-  top: 0;
-  transform-origin: 0 0;
-  background: var(--emm-dim, rgba(0, 0, 0, 0.12));
-}
-
 /* 蓝色视口框：用 transform 定位 */
 .emm-box {
   position: absolute;
