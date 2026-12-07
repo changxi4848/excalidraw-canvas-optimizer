@@ -95,7 +95,10 @@ function paperColor(appState, view) {
 }
 function resolvePaperColor(appState, view) {
   const bg = appState && appState.viewBackgroundColor;
-  if (bg && bg !== "transparent" && bg !== "#transparent") return bg;
+  const dark = Boolean(appState && appState.theme === "dark");
+  if (bg && bg !== "transparent" && bg !== "#transparent") {
+    return dark ? applyDarkFilter(bg) : bg;
+  }
   try {
     const el = view && view.containerEl;
     const canvas = el && el.querySelector("canvas.excalidraw__canvas.static");

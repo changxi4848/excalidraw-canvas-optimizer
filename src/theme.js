@@ -33,8 +33,13 @@ export function paperColor(appState, view) {
 
 function resolvePaperColor(appState, view) {
   const bg = appState && appState.viewBackgroundColor;
-  if (bg && bg !== "transparent" && bg !== "#transparent") return bg;
+  const dark = Boolean(appState && appState.theme === "dark");
+  if (bg && bg !== "transparent" && bg !== "#transparent") {
+    // 画布真的刷了颜色：深色模式要和 Excalidraw 一样过一遍 applyDarkModeFilter
+    return dark ? applyDarkFilter(bg) : bg;
+  }
 
+  // 透明画布：露出来的是祖先元素的真实底色，已经是最终颜色，不再过滤
   try {
     const el = view && view.containerEl;
     const canvas = el && el.querySelector("canvas.excalidraw__canvas.static");
