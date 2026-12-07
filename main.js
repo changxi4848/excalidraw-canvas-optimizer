@@ -81,7 +81,19 @@ function firstOpaqueBackground(start) {
   }
   return null;
 }
+var paperCache = /* @__PURE__ */ new WeakMap();
 function paperColor(appState, view) {
+  const bg = appState && appState.viewBackgroundColor;
+  const key = `${bg}|${appState && appState.theme}`;
+  if (view) {
+    const hit = paperCache.get(view);
+    if (hit && hit.key === key && performance.now() - hit.at < 1e3) return hit.color;
+  }
+  const color = resolvePaperColor(appState, view);
+  if (view) paperCache.set(view, { key, color, at: performance.now() });
+  return color;
+}
+function resolvePaperColor(appState, view) {
   const bg = appState && appState.viewBackgroundColor;
   if (bg && bg !== "transparent" && bg !== "#transparent") return bg;
   try {
@@ -1747,10 +1759,10 @@ var MinimapPanel = class {
       const bottom = Math.max(0, Math.min(y + h, H));
       const left = Math.max(0, Math.min(x, W));
       const right = Math.max(0, Math.min(x + w, W));
-      place(this.dimParts[0], 0, 0, W, top);
-      place(this.dimParts[1], 0, bottom, W, H - bottom);
-      place(this.dimParts[2], 0, top, left, bottom - top);
-      place(this.dimParts[3], right, top, W - right, bottom - top);
+      place(this.dimParts[0], 0, 0, W, top + 1);
+      place(this.dimParts[1], 0, bottom - 1, W, H - bottom + 1);
+      place(this.dimParts[2], 0, top, left + 1, bottom - top);
+      place(this.dimParts[3], right - 1, top, W - right + 1, bottom - top);
     }
   }
   selectionSet(st) {

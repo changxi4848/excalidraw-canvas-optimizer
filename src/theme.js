@@ -17,7 +17,21 @@ function firstOpaqueBackground(start) {
   return null;
 }
 
+const paperCache = new WeakMap();
+
 export function paperColor(appState, view) {
+  const bg = appState && appState.viewBackgroundColor;
+  const key = `${bg}|${appState && appState.theme}`;
+  if (view) {
+    const hit = paperCache.get(view);
+    if (hit && hit.key === key && performance.now() - hit.at < 1000) return hit.color;
+  }
+  const color = resolvePaperColor(appState, view);
+  if (view) paperCache.set(view, { key, color, at: performance.now() });
+  return color;
+}
+
+function resolvePaperColor(appState, view) {
   const bg = appState && appState.viewBackgroundColor;
   if (bg && bg !== "transparent" && bg !== "#transparent") return bg;
 

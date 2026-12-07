@@ -1134,10 +1134,10 @@ export class MinimapPanel {
       const bottom = Math.max(0, Math.min(y + h, H));
       const left = Math.max(0, Math.min(x, W));
       const right = Math.max(0, Math.min(x + w, W));
-      place(this.dimParts[0], 0, 0, W, top);
-      place(this.dimParts[1], 0, bottom, W, H - bottom);
-      place(this.dimParts[2], 0, top, left, bottom - top);
-      place(this.dimParts[3], right, top, W - right, bottom - top);
+      place(this.dimParts[0], 0, 0, W, top + 1);
+      place(this.dimParts[1], 0, bottom - 1, W, H - bottom + 1);
+      place(this.dimParts[2], 0, top, left + 1, bottom - top);
+      place(this.dimParts[3], right - 1, top, W - right + 1, bottom - top);
     }
   }
 
