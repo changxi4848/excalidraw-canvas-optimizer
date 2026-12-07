@@ -11,6 +11,30 @@ function isOpaque(color) {
   return Boolean(color) && color !== "transparent" && color !== "rgba(0, 0, 0, 0)";
 }
 
+/** 深色主题下，把近黑的灰阶描边提亮、近白的填充压暗；彩色保持不动。 */
+export function mapDarkColor(color) {
+  if (!color || color === "transparent") return color;
+  let r, g, b, a = 1;
+  const hex = String(color).trim();
+  if (/^#[0-9a-f]{3}$/i.test(hex)) {
+    r = parseInt(hex[1] + hex[1], 16); g = parseInt(hex[2] + hex[2], 16); b = parseInt(hex[3] + hex[3], 16);
+  } else if (/^#[0-9a-f]{6}$/i.test(hex)) {
+    r = parseInt(hex.slice(1, 3), 16); g = parseInt(hex.slice(3, 5), 16); b = parseInt(hex.slice(5, 7), 16);
+  } else {
+    const m = hex.match(/rgba?\(([^)]+)\)/i);
+    if (!m) return color;
+    const p = m[1].split(",").map((v) => parseFloat(v));
+    r = p[0]; g = p[1]; b = p[2]; if (p.length > 3) a = p[3];
+  }
+  if (![r, g, b].every(Number.isFinite)) return color;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+  if (max - min <= 20 && lum < 110) return `rgba(233,236,239,${a})`; // #e9ecef
+  if (max - min <= 20 && lum > 235) return `rgba(18,18,18,${a})`; // #121212
+  return color;
+}
+
 export function paperColor(appState, view) {
   const bg = appState && appState.viewBackgroundColor;
   const dark = Boolean(appState && appState.theme === "dark");

@@ -10,6 +10,7 @@
  */
 
 import { clamp } from "./geometry.js";
+import { mapDarkColor } from "./theme.js";
 
 /* ------------------------------------------------------------------ 颜色 */
 
@@ -152,7 +153,7 @@ function pushPoly(items, el, alpha, opts) {
     flat.push(lastX, lastY);
   }
   if (flat.length < 4) return false;
-  const color = withAlpha(el.strokeColor, (el.type === "arrow" ? 0.95 : 0.9) * alpha);
+  const color = withAlpha(options.dark ? mapDarkColor(el.strokeColor) : el.strokeColor, (el.type === "arrow" ? 0.95 : 0.9) * alpha);
   if (!color) return false;
   const box = elementBox(el);
   items.push({
@@ -178,6 +179,8 @@ function pushPoly(items, el, alpha, opts) {
 function elementToItems(el, options, budget) {
   const alpha = opacityOf(el);
   const type = el.type;
+  const strokeColor = options.dark ? mapDarkColor(el.strokeColor) : el.strokeColor;
+  const backgroundColor = options.dark ? mapDarkColor(el.backgroundColor) : el.backgroundColor;
 
   if (type === "line" || type === "arrow" || type === "freedraw") {
     if (budget > 8) {
@@ -209,7 +212,7 @@ function elementToItems(el, options, budget) {
           fontSize: Number(el.fontSize) || 20,
           align: el.textAlign === "center" || el.textAlign === "right" ? el.textAlign : "left",
           lineHeight: Number(el.lineHeight) > 0 ? Number(el.lineHeight) : 1.25,
-          color: withAlpha(el.strokeColor, 0.95 * alpha) || `rgba(30,32,36,${0.9 * alpha})`,
+          color: withAlpha(strokeColor, 0.95 * alpha) || `rgba(30,32,36,${0.9 * alpha})`,
         },
       ],
       points: 0,
@@ -230,15 +233,15 @@ function elementToItems(el, options, budget) {
     fill = `rgba(126,131,142,${0.34 * alpha})`;
   } else if (type === "diamond") {
     shape = "diamond";
-    fill = withAlpha(el.backgroundColor, alpha);
-    stroke = withAlpha(el.strokeColor, 0.9 * alpha);
+    fill = withAlpha(backgroundColor, alpha);
+    stroke = withAlpha(strokeColor, 0.9 * alpha);
   } else if (type === "ellipse") {
     shape = "ellipse";
-    fill = withAlpha(el.backgroundColor, alpha);
-    stroke = withAlpha(el.strokeColor, 0.9 * alpha);
+    fill = withAlpha(backgroundColor, alpha);
+    stroke = withAlpha(strokeColor, 0.9 * alpha);
   } else {
-    fill = withAlpha(el.backgroundColor, alpha);
-    stroke = withAlpha(el.strokeColor, 0.9 * alpha);
+    fill = withAlpha(backgroundColor, alpha);
+    stroke = withAlpha(strokeColor, 0.9 * alpha);
   }
 
   if (options.outlineOnly) {
@@ -286,7 +289,7 @@ export function buildItems(elements, opts = {}, cache = null) {
     simplifyWorld: 0,
     ...opts,
   };
-  const optsKey = `${options.maxFreedrawPoints}|${options.pointBudget}|${options.outlineOnly ? 1 : 0}|${Math.round((options.simplifyWorld || 0) * 10)}`;
+  const optsKey = `${options.maxFreedrawPoints}|${options.pointBudget}|${options.outlineOnly ? 1 : 0}|${Math.round((options.simplifyWorld || 0) * 10)}|${options.dark ? 1 : 0}`;
 
   let previous = null;
   if (cache) {
