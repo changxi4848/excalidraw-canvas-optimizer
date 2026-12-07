@@ -14,6 +14,7 @@ import { DEFAULT_SETTINGS, MinimapSettingTab } from "./settings.js";
 import { SmoothZoom } from "./smooth.js";
 import { FocusHelper } from "./focus.js";
 import { NativeMinimapBridge } from "./nativemap.js";
+import { showDiagnostics } from "./diagnostics.js";
 
 const EXCALIDRAW_VIEW = "excalidraw";
 
@@ -32,6 +33,7 @@ export default class ExcalidrawMinimapPlugin extends Plugin {
     /** @type {Map<object, MinimapPanel>} */
     this.panels = new Map();
     this.pending = new Map();
+    this.stats = { commits: 0 };
     /** Excalidraw 原生小地图按钮 → 本插件面板 的桥接器（按 leaf） */
     this.bridges = new Map();
     /** 用户手动开关过的叶子：show / hide（没记录就听 autoShow） */
@@ -65,6 +67,12 @@ export default class ExcalidrawMinimapPlugin extends Plugin {
       id: "toggle-minimap",
       name: "切换当前画布的小地图",
       callback: () => this.toggleActive(),
+    });
+
+    this.addCommand({
+      id: "diagnostics",
+      name: "诊断：检查各功能状态（复制报告）",
+      callback: () => showDiagnostics(this),
     });
 
     this.addCommand({
@@ -485,13 +493,17 @@ export default class ExcalidrawMinimapPlugin extends Plugin {
     }
 
     if (document.hidden) return;
+    const tickT0 = performance.now();
     for (const panel of this.panels.values()) {
+      const p0 = performance.now();
       try {
         panel.tick(performance.now());
       } catch (err) {
         console.error("[excalidraw-minimap] 绘制失败", err);
       }
+      panel._lastTickMs = +(performance.now() - p0).toFixed(2);
     }
+    this.stats.tickMs = +(performance.now() - tickT0).toFixed(2);
     this.safe("native", () => this.syncNativeButtons());
     this.checkViewportCalibration();
   }

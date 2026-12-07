@@ -1122,7 +1122,7 @@ export class MinimapPanel {
 
     const W = this.el.clientWidth;
     const H = this.el.clientHeight;
-    const showDim = Boolean(this.settings.showViewport);
+    const showDim = Boolean(this.settings.showViewport) && this._dragMode !== "pan";
     this.dimLayer.style.display = showDim ? "block" : "none";
     if (showDim) {
       const place = (el, px, py, pw, ph) => {

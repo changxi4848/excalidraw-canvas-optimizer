@@ -111,6 +111,7 @@ export class SmoothZoom {
   /* ------------------------------------------------------------ 冻结 */
 
   begin(view, api, mode, ev) {
+    const tBegin = performance.now();
     const st = api.getAppState();
     const cvs = this.sceneCanvases(view);
     if (!cvs) return false;
@@ -178,6 +179,7 @@ export class SmoothZoom {
     this.applyTransform();
     this.watchLayout();
     this.armWatchdog();
+    this.plugin.stats.beginMs = +(performance.now() - tBegin).toFixed(2);
     return true;
   }
 
@@ -711,6 +713,7 @@ export class SmoothZoom {
   }
 
   buildUnderlayNow(api, view) {
+    const t0 = performance.now();
     const els = api.getSceneElements() || [];
     const b = sceneBounds(els);
     if (!b) return null;
@@ -724,6 +727,8 @@ export class SmoothZoom {
       cv, cover: b, scale, key, view, zoom0: zoom,
       theme: st0.theme, bg: st0.viewBackgroundColor, at: performance.now(),
     };
+    this.plugin.stats.underlayMs = +(performance.now() - t0).toFixed(2);
+    this.plugin.stats.underlayAt = Date.now();
     return this._underlay;
   }
 

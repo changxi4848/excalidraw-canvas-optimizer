@@ -24,7 +24,7 @@ __export(main_exports, {
   default: () => ExcalidrawMinimapPlugin
 });
 module.exports = __toCommonJS(main_exports);
-var import_obsidian2 = require("obsidian");
+var import_obsidian3 = require("obsidian");
 
 // src/geometry.js
 var MIN_ZOOM = 0.1;
@@ -1735,7 +1735,7 @@ var MinimapPanel = class {
     }
     const W = this.el.clientWidth;
     const H = this.el.clientHeight;
-    const showDim = Boolean(this.settings.showViewport);
+    const showDim = Boolean(this.settings.showViewport) && this._dragMode !== "pan";
     this.dimLayer.style.display = showDim ? "block" : "none";
     if (showDim) {
       const place = (el, px, py, pw, ph) => {
@@ -2225,6 +2225,7 @@ var SmoothZoom = class {
   }
   /* ------------------------------------------------------------ 冻结 */
   begin(view, api, mode, ev) {
+    const tBegin = performance.now();
     const st = api.getAppState();
     const cvs = this.sceneCanvases(view);
     if (!cvs) return false;
@@ -2288,6 +2289,7 @@ var SmoothZoom = class {
     this.applyTransform();
     this.watchLayout();
     this.armWatchdog();
+    this.plugin.stats.beginMs = +(performance.now() - tBegin).toFixed(2);
     return true;
   }
   /** 用 ResizeObserver 跟住画布尺寸变化（侧栏动画期间 layout-change 不一定每帧都来）。 */
@@ -2801,6 +2803,7 @@ var SmoothZoom = class {
     return els.length + ":" + sum;
   }
   buildUnderlayNow(api, view) {
+    const t0 = performance.now();
     const els = api.getSceneElements() || [];
     const b = sceneBounds2(els);
     if (!b) return null;
@@ -2821,6 +2824,8 @@ var SmoothZoom = class {
       bg: st0.viewBackgroundColor,
       at: performance.now()
     };
+    this.plugin.stats.underlayMs = +(performance.now() - t0).toFixed(2);
+    this.plugin.stats.underlayAt = Date.now();
     return this._underlay;
   }
   captureIdle() {
@@ -3305,9 +3310,126 @@ var NativeMinimapBridge = class {
   }
 };
 
+// src/diagnostics.js
+var import_obsidian2 = require("obsidian");
+function fpsSample(ms = 240) {
+  return new Promise((resolve) => {
+    let frames = 0;
+    const t0 = performance.now();
+    const loop = (t) => {
+      frames += 1;
+      if (t - t0 < ms) requestAnimationFrame(loop);
+      else resolve(Math.round(frames * 1e3 / Math.max(1, t - t0)));
+    };
+    requestAnimationFrame(loop);
+  });
+}
+async function collectDiagnostics(plugin) {
+  const app = plugin.app;
+  const view = (app.workspace.getLeavesOfType("excalidraw") || []).map((l) => l.view).find((v) => v && v.containerEl && v.containerEl.getBoundingClientRect().width > 200);
+  const api = view && view.excalidrawAPI;
+  const st = api ? api.getAppState() : null;
+  const els = api ? api.getSceneElements() || [] : [];
+  const images = els.filter((e) => e.type === "image");
+  const fileIds = [...new Set(images.map((e) => e.fileId).filter(Boolean))];
+  const cache = plugin.smooth && plugin.smooth.imgCache || /* @__PURE__ */ new Map();
+  const loadedIds = fileIds.filter((id) => cache.get(id) && cache.get(id).img);
+  const missingIds = fileIds.filter((id) => !cache.get(id) || !cache.get(id).img);
+  const panels = [];
+  for (const [leaf, panel] of plugin.panels || /* @__PURE__ */ new Map()) {
+    try {
+      panels.push({
+        file: leaf && leaf.view && leaf.view.file && leaf.view.file.path,
+        mounted: Boolean(panel.el),
+        painted: Boolean(panel._painted),
+        items: panel._items ? panel._items.length : 0,
+        layer: panel._layer ? [panel._layer.width, panel._layer.height] : null,
+        canvas: panel.canvas ? [panel.canvas.width, panel.canvas.height] : null,
+        lastTickMs: panel._lastTickMs || null
+      });
+    } catch (err) {
+    }
+  }
+  const fps = await fpsSample();
+  return {
+    at: (/* @__PURE__ */ new Date()).toISOString(),
+    plugin: {
+      version: plugin.manifest && plugin.manifest.version,
+      settings: {
+        replaceMinimap: plugin.settings.replaceMinimap,
+        smoothEnabled: plugin.settings.smoothEnabled,
+        tickMs: plugin.settings.tickMs,
+        suppressHints: plugin.settings.suppressHints,
+        edgeSnap: plugin.settings.edgeSnap
+      }
+    },
+    host: {
+      dpr: window.devicePixelRatio,
+      theme: document.body.classList.contains("theme-dark") ? "dark" : "light",
+      canvas: view ? [Math.round(view.containerEl.getBoundingClientRect().width), Math.round(view.containerEl.getBoundingClientRect().height)] : null
+    },
+    excalidraw: {
+      theme: st && st.theme,
+      viewBackgroundColor: st && st.viewBackgroundColor,
+      zoom: st && st.zoom && st.zoom.value,
+      elements: els.length,
+      images: images.length,
+      imageFiles: fileIds.length,
+      imageLoaded: loadedIds.length,
+      imageMissing: missingIds
+    },
+    smooth: {
+      enabled: Boolean(plugin.smooth && plugin.smooth.enabled),
+      session: Boolean(plugin.smooth && plugin.smooth.session),
+      lastBeginMs: plugin.stats && plugin.stats.beginMs,
+      lastSnapshotMs: plugin.stats && plugin.stats.snapshotMs,
+      lastUnderlayMs: plugin.stats && plugin.stats.underlayMs,
+      lastUnderlayAt: plugin.stats && plugin.stats.underlayAt,
+      underlayCached: Boolean(plugin.smooth && plugin.smooth._underlay),
+      commits: plugin.stats && plugin.stats.commits
+    },
+    navigator: {
+      enabled: plugin.settings.replaceMinimap !== false,
+      panels,
+      lastTickMs: plugin.stats && plugin.stats.tickMs
+    },
+    perf: {
+      fps,
+      heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null
+    }
+  };
+}
+async function showDiagnostics(plugin) {
+  let report;
+  try {
+    report = await collectDiagnostics(plugin);
+  } catch (err) {
+    console.error("[optimizer] \u8BCA\u65AD\u5931\u8D25", err);
+    new import_obsidian2.Notice("\u8BCA\u65AD\u5931\u8D25\uFF1A" + (err && err.message ? err.message : err));
+    return null;
+  }
+  console.info("[optimizer] \u8BCA\u65AD\u62A5\u544A", report);
+  try {
+    await navigator.clipboard.writeText(JSON.stringify(report, null, 2));
+  } catch (err) {
+  }
+  const s = report.smooth;
+  const nav = report.navigator;
+  const lines = [
+    `\u7248\u672C ${report.plugin.version} \xB7 ${report.excalidraw.theme} \xB7 ${report.host.dpr}x`,
+    `\u5C0F\u5730\u56FE\uFF1A${nav.panels.length} \u4E2A\u9762\u677F\uFF0Citems ${nav.panels.map((p) => p.items).join("/") || "-"}\uFF0Ctick ${nav.lastTickMs || "-"}ms`,
+    `\u987A\u6ED1\uFF1A${s.enabled ? "\u5F00" : "\u5173"}\uFF0C\u8D77\u624B ${s.lastBeginMs || "-"}ms\uFF0C\u5FEB\u7167 ${s.lastSnapshotMs || "-"}ms\uFF0C\u5E95\u56FE ${s.lastUnderlayMs || "-"}ms`,
+    `\u56FE\u7247\uFF1A${report.excalidraw.imageLoaded}/${report.excalidraw.imageFiles} \u5DF2\u52A0\u8F7D\uFF0C\u7F3A ${report.excalidraw.imageMissing.length} \u5F20`,
+    `\u6027\u80FD\uFF1A${report.perf.fps} fps`,
+    "\u5B8C\u6574\u62A5\u544A\u5DF2\u590D\u5236\u5230\u526A\u8D34\u677F\uFF08\u4E5F\u6253\u5370\u5728\u5F00\u53D1\u8005\u63A7\u5236\u53F0\uFF09"
+  ];
+  new import_obsidian2.Notice(lines.join("\n"), 12e3);
+  return report;
+}
+
 // src/main.js
 var EXCALIDRAW_VIEW = "excalidraw";
-var ExcalidrawMinimapPlugin = class extends import_obsidian2.Plugin {
+var ExcalidrawMinimapPlugin = class extends import_obsidian3.Plugin {
   async onload() {
     const saved = await this.loadData();
     this.settings = Object.assign({}, DEFAULT_SETTINGS, saved || {});
@@ -3321,6 +3443,7 @@ var ExcalidrawMinimapPlugin = class extends import_obsidian2.Plugin {
     }
     this.panels = /* @__PURE__ */ new Map();
     this.pending = /* @__PURE__ */ new Map();
+    this.stats = { commits: 0 };
     this.bridges = /* @__PURE__ */ new Map();
     this.leafState = /* @__PURE__ */ new Map();
     this.panMethod = "updateScene";
@@ -3352,6 +3475,11 @@ var ExcalidrawMinimapPlugin = class extends import_obsidian2.Plugin {
       id: "toggle-minimap",
       name: "\u5207\u6362\u5F53\u524D\u753B\u5E03\u7684\u5C0F\u5730\u56FE",
       callback: () => this.toggleActive()
+    });
+    this.addCommand({
+      id: "diagnostics",
+      name: "\u8BCA\u65AD\uFF1A\u68C0\u67E5\u5404\u529F\u80FD\u72B6\u6001\uFF08\u590D\u5236\u62A5\u544A\uFF09",
+      callback: () => showDiagnostics(this)
     });
     this.addCommand({
       id: "fit-minimap-bounds",
@@ -3543,7 +3671,7 @@ var ExcalidrawMinimapPlugin = class extends import_obsidian2.Plugin {
         this._moduleErrors[name] = String(err && (err.message || err));
         if (name === "smooth" && this.smooth) this.smooth.enabled = false;
         if (name === "navigator") this.settings.replaceMinimap = false;
-        new import_obsidian2.Notice("Excali \u753B\u5E03\u4F18\u5316\uFF1A" + name + " \u8FDE\u7EED\u51FA\u9519\uFF0C\u5DF2\u81EA\u52A8\u505C\u7528");
+        new import_obsidian3.Notice("Excali \u753B\u5E03\u4F18\u5316\uFF1A" + name + " \u8FDE\u7EED\u51FA\u9519\uFF0C\u5DF2\u81EA\u52A8\u505C\u7528");
       }
       return fallback;
     }
@@ -3684,7 +3812,7 @@ var ExcalidrawMinimapPlugin = class extends import_obsidian2.Plugin {
     const leaf = this.activeLeaf();
     const view = leaf && leaf.view;
     if (!view || !view.getViewType || view.getViewType() !== EXCALIDRAW_VIEW) {
-      new import_obsidian2.Notice("\u8BF7\u5148\u6253\u5F00\u4E00\u5F20 Excalidraw \u753B\u5E03");
+      new import_obsidian3.Notice("\u8BF7\u5148\u6253\u5F00\u4E00\u5F20 Excalidraw \u753B\u5E03");
       return;
     }
     if (this.settings.replaceMinimap === false) {
@@ -3742,13 +3870,17 @@ var ExcalidrawMinimapPlugin = class extends import_obsidian2.Plugin {
     } catch (err) {
     }
     if (document.hidden) return;
+    const tickT0 = performance.now();
     for (const panel of this.panels.values()) {
+      const p0 = performance.now();
       try {
         panel.tick(performance.now());
       } catch (err) {
         console.error("[excalidraw-minimap] \u7ED8\u5236\u5931\u8D25", err);
       }
+      panel._lastTickMs = +(performance.now() - p0).toFixed(2);
     }
+    this.stats.tickMs = +(performance.now() - tickT0).toFixed(2);
     this.safe("native", () => this.syncNativeButtons());
     this.checkViewportCalibration();
   }
