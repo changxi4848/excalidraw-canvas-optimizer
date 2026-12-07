@@ -224,6 +224,7 @@ export class SmoothZoom {
       "overflow:hidden",
       "pointer-events:none",
       "z-index:2",
+      `background:${s.paper}`,
     ].join(";");
 
     const snap = s.snap;
@@ -327,18 +328,19 @@ export class SmoothZoom {
       if (cur.underlayFor === this.underlayKey(els)) { return; }
       const b = sceneBounds(els);
       if (!b) return;
+      const curSt = cur.api.getAppState();
+      const cover = this.coverWithViewport(b, curSt, cur.view);
       const maxPx = 1500;
-      const scale = Math.min(maxPx / b.width, maxPx / b.height, s.zoom0);
+      const scale = Math.min(maxPx / cover.width, maxPx / cover.height, s.zoom0);
       let cv = null;
       try {
-        const curSt = cur.api.getAppState();
-        cv = buildUnderlay(els, b, scale, cur.paper || paperColor(curSt, cur.view), this.imgCache, s.zoom || 1, isDark(curSt));
+        cv = buildUnderlay(els, cover, scale, cur.paper || paperColor(curSt, cur.view), this.imgCache, s.zoom || 1, isDark(curSt));
       } catch (err) {
         console.warn("[smooth-zoom] underlay failed", err);
         return;
       }
       cur.underlayFor = els.length + ":" + cur.zoom0;
-      this.mountUnderlayFrom(cv, b, scale);
+      this.mountUnderlayFrom(cv, cover, scale);
     }, 40);
   }
 
@@ -705,6 +707,28 @@ export class SmoothZoom {
     return els.length + ":" + sum;
   }
 
+  /** 底图覆盖范围 = 场景边界 ∪ 当前视口，避免平移到空白区露出容器底色。 */
+  coverWithViewport(b, st, view) {
+    let w = 0;
+    let h = 0;
+    try {
+      const c = this.sceneCanvases(view);
+      w = c && c.base ? c.base.getBoundingClientRect().width : 0;
+      h = c && c.base ? c.base.getBoundingClientRect().height : 0;
+    } catch (err) { /* ignore */ }
+    const zoom = (st.zoom && st.zoom.value) || 1;
+    if (w <= 1 || h <= 1) return b;
+    const vx = -st.scrollX;
+    const vy = -st.scrollY;
+    const vw = w / zoom;
+    const vh = h / zoom;
+    const x1 = Math.min(b.x, vx);
+    const y1 = Math.min(b.y, vy);
+    const x2 = Math.max(b.x + b.width, vx + vw);
+    const y2 = Math.max(b.y + b.height, vy + vh);
+    return { x: x1, y: y1, width: x2 - x1, height: y2 - y1 };
+  }
+
   buildUnderlayNow(api, view) {
     const t0 = performance.now();
     this.ensureImages(api);
@@ -713,12 +737,13 @@ export class SmoothZoom {
     if (!b) return null;
     const st0 = api.getAppState();
     const zoom = (st0.zoom && st0.zoom.value) || 1;
+    const cover = this.coverWithViewport(b, st0, view);
     const maxPx = 1500;
-    const scale = Math.min(maxPx / b.width, maxPx / b.height, zoom);
-    const cv = buildUnderlay(els, b, scale, paperColor(st0, view), this.imgCache, zoom, isDark(st0));
+    const scale = Math.min(maxPx / cover.width, maxPx / cover.height, zoom);
+    const cv = buildUnderlay(els, cover, scale, paperColor(st0, view), this.imgCache, zoom, isDark(st0));
     const key = this.underlayKey(els);
     this._underlay = {
-      cv, cover: b, scale, key, view, zoom0: zoom,
+      cv, cover, scale, key, view, zoom0: zoom,
       theme: st0.theme, bg: st0.viewBackgroundColor, at: performance.now(),
     };
     this.plugin.stats.underlayMs = +(performance.now() - t0).toFixed(2);
