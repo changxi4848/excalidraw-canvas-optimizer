@@ -387,6 +387,13 @@ function buildItems(elements, opts = {}, cache = null) {
     }
     const made = elementToItems(el, options, budget);
     if (!made) continue;
+    if (options.dark) {
+      for (const item of made.items) {
+        if (item.color) item.color = applyDarkFilter(item.color, true);
+        if (item.fill) item.fill = applyDarkFilter(item.fill, true);
+        if (item.stroke) item.stroke = applyDarkFilter(item.stroke, true);
+      }
+    }
     for (let i = 0; i < made.items.length; i += 1) items.push(made.items[i]);
     budget -= made.points;
     polyCount += made.polys;
@@ -394,13 +401,6 @@ function buildItems(elements, opts = {}, cache = null) {
     if (cacheable) next.set(el.id, { nonce: el.versionNonce, ...made });
   }
   if (cache) cache.map = next;
-  if (options.dark) {
-    for (const item of items) {
-      if (item.color) item.color = applyDarkFilter(item.color, true);
-      if (item.fill) item.fill = applyDarkFilter(item.fill, true);
-      if (item.stroke) item.stroke = applyDarkFilter(item.stroke, true);
-    }
-  }
   return { items, stats: { elements: elements.length, polys: polyCount, dots } };
 }
 function createItemCache() {
@@ -3426,6 +3426,50 @@ async function showDiagnostics(plugin) {
   new import_obsidian2.Notice(lines.join("\n"), 12e3);
   return report;
 }
+function startDiagnostics(plugin) {
+  let running = false;
+  const run = async () => {
+    if (running || document.hidden) return;
+    running = true;
+    try {
+      const report = await collectDiagnostics(plugin);
+      plugin.lastDiagnostics = report;
+      const item = plugin.diagStatus;
+      if (item) {
+        const fps = report.perf.fps;
+        const missing2 = report.excalidraw.imageMissing.length;
+        item.setText(`Excali ${fps}fps`);
+        item.setAttribute("aria-label", `Excali Canvas Optimizer \u8BCA\u65AD\uFF1A${fps} fps\uFF0C\u56FE\u7247\u7F3A ${missing2} \u5F20`);
+        item.title = [
+          `fps ${fps}`,
+          `\u5C0F\u5730\u56FE ${report.navigator.panels.length} \u9762\u677F / items ${report.navigator.panels.map((p) => p.items).join("/") || "-"}`,
+          `\u8D77\u624B ${report.smooth.lastBeginMs || "-"}ms \xB7 \u5E95\u56FE ${report.smooth.lastUnderlayMs || "-"}ms`,
+          `\u56FE\u7247 ${report.excalidraw.imageLoaded}/${report.excalidraw.imageFiles}`,
+          "\u70B9\u51FB\u67E5\u770B/\u590D\u5236\u5B8C\u6574\u62A5\u544A"
+        ].join("\n");
+      }
+      if (missing && !plugin._warnedImages) {
+        plugin._warnedImages = true;
+        console.warn("[optimizer] \u6709\u56FE\u7247\u6CA1\u6709\u8FDB\u5165\u5E95\u56FE\u7F13\u5B58", report.excalidraw.imageMissing);
+      }
+    } catch (err) {
+      console.warn("[optimizer] \u81EA\u52A8\u8BCA\u65AD\u5931\u8D25", err);
+    } finally {
+      running = false;
+    }
+  };
+  try {
+    const item = plugin.addStatusBarItem();
+    item.addClass("excali-diag");
+    item.setText("Excali \u2026");
+    item.onClickEvent(() => showDiagnostics(plugin));
+    plugin.diagStatus = item;
+  } catch (err) {
+  }
+  setTimeout(run, 2500);
+  const timer = setInterval(run, 2e4);
+  plugin.register(() => clearInterval(timer));
+}
 
 // src/main.js
 var EXCALIDRAW_VIEW = "excalidraw";
@@ -3501,6 +3545,7 @@ var ExcalidrawMinimapPlugin = class extends import_obsidian3.Plugin {
       }
     });
     this.addSettingTab(new MinimapSettingTab(this.app, this));
+    startDiagnostics(this);
     this.registerEvent(this.app.workspace.on("layout-change", () => this.scheduleSync()));
     this.registerEvent(this.app.workspace.on("active-leaf-change", () => {
       for (const p of this.panels.values()) {

@@ -14,7 +14,7 @@ import { DEFAULT_SETTINGS, MinimapSettingTab } from "./settings.js";
 import { SmoothZoom } from "./smooth.js";
 import { FocusHelper } from "./focus.js";
 import { NativeMinimapBridge } from "./nativemap.js";
-import { showDiagnostics } from "./diagnostics.js";
+import { showDiagnostics, startDiagnostics } from "./diagnostics.js";
 
 const EXCALIDRAW_VIEW = "excalidraw";
 
@@ -103,6 +103,7 @@ export default class ExcalidrawMinimapPlugin extends Plugin {
     });
 
     this.addSettingTab(new MinimapSettingTab(this.app, this));
+    startDiagnostics(this);
 
     this.registerEvent(this.app.workspace.on("layout-change", () => this.scheduleSync()));
     this.registerEvent(this.app.workspace.on("active-leaf-change", () => {

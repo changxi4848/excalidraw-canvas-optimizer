@@ -325,6 +325,13 @@ export function buildItems(elements, opts = {}, cache = null) {
 
     const made = elementToItems(el, options, budget);
     if (!made) continue;
+    if (options.dark) {
+      for (const item of made.items) {
+        if (item.color) item.color = applyDarkFilter(item.color, true);
+        if (item.fill) item.fill = applyDarkFilter(item.fill, true);
+        if (item.stroke) item.stroke = applyDarkFilter(item.stroke, true);
+      }
+    }
     for (let i = 0; i < made.items.length; i += 1) items.push(made.items[i]);
     budget -= made.points;
     polyCount += made.polys;
@@ -333,13 +340,6 @@ export function buildItems(elements, opts = {}, cache = null) {
   }
 
   if (cache) cache.map = next;
-  if (options.dark) {
-    for (const item of items) {
-      if (item.color) item.color = applyDarkFilter(item.color, true);
-      if (item.fill) item.fill = applyDarkFilter(item.fill, true);
-      if (item.stroke) item.stroke = applyDarkFilter(item.stroke, true);
-    }
-  }
   return { items, stats: { elements: elements.length, polys: polyCount, dots } };
 }
 

@@ -96,8 +96,7 @@ export async function collectDiagnostics(plugin) {
   };
 }
 
-export async function showDiagnostics(plugin) {
-  let report;
+export async function showDiagnostics(plugin) {  let report;
   try {
     report = await collectDiagnostics(plugin);
   } catch (err) {
@@ -121,4 +120,51 @@ export async function showDiagnostics(plugin) {
   ];
   new Notice(lines.join("\n"), 12000);
   return report;
+}
+
+/** 自动诊断：启动后定时采集，状态栏显示 fps，点击可看完整报告。 */
+export function startDiagnostics(plugin) {
+  let running = false;
+  const run = async () => {
+    if (running || document.hidden) return;
+    running = true;
+    try {
+      const report = await collectDiagnostics(plugin);
+      plugin.lastDiagnostics = report;
+      const item = plugin.diagStatus;
+      if (item) {
+        const fps = report.perf.fps;
+        const missing = report.excalidraw.imageMissing.length;
+        item.setText(`Excali ${fps}fps`);
+        item.setAttribute("aria-label", `Excali Canvas Optimizer 诊断：${fps} fps，图片缺 ${missing} 张`);
+        item.title = [
+          `fps ${fps}`,
+          `小地图 ${report.navigator.panels.length} 面板 / items ${report.navigator.panels.map((p) => p.items).join("/") || "-"}`,
+          `起手 ${report.smooth.lastBeginMs || "-"}ms · 底图 ${report.smooth.lastUnderlayMs || "-"}ms`,
+          `图片 ${report.excalidraw.imageLoaded}/${report.excalidraw.imageFiles}`,
+          "点击查看/复制完整报告",
+        ].join("\n");
+      }
+      if (missing && !plugin._warnedImages) {
+        plugin._warnedImages = true;
+        console.warn("[optimizer] 有图片没有进入底图缓存", report.excalidraw.imageMissing);
+      }
+    } catch (err) {
+      console.warn("[optimizer] 自动诊断失败", err);
+    } finally {
+      running = false;
+    }
+  };
+
+  try {
+    const item = plugin.addStatusBarItem();
+    item.addClass("excali-diag");
+    item.setText("Excali …");
+    item.onClickEvent(() => showDiagnostics(plugin));
+    plugin.diagStatus = item;
+  } catch (err) { /* ignore */ }
+
+  setTimeout(run, 2500);
+  const timer = setInterval(run, 20000);
+  plugin.register(() => clearInterval(timer));
 }
