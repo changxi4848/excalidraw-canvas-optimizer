@@ -69,53 +69,33 @@ function scrollToPinScenePoint(sceneX, sceneY, viewportX, viewportY, nextZoom, a
 }
 
 // src/theme.js
-var DARK_FALLBACK = "#090402";
-function isOpaque(color) {
-  return Boolean(color) && color !== "transparent" && color !== "rgba(0, 0, 0, 0)";
-}
-function mapDarkColor(color) {
-  if (!color || color === "transparent") return color;
-  let r, g, b, a = 1;
-  const hex = String(color).trim();
-  if (/^#[0-9a-f]{3}$/i.test(hex)) {
-    r = parseInt(hex[1] + hex[1], 16);
-    g = parseInt(hex[2] + hex[2], 16);
-    b = parseInt(hex[3] + hex[3], 16);
-  } else if (/^#[0-9a-f]{6}$/i.test(hex)) {
-    r = parseInt(hex.slice(1, 3), 16);
-    g = parseInt(hex.slice(3, 5), 16);
-    b = parseInt(hex.slice(5, 7), 16);
-  } else {
-    const m = hex.match(/rgba?\(([^)]+)\)/i);
-    if (!m) return color;
-    const p = m[1].split(",").map((v) => parseFloat(v));
-    r = p[0];
-    g = p[1];
-    b = p[2];
-    if (p.length > 3) a = p[3];
+function firstOpaqueBackground(start) {
+  let node = start;
+  while (node && node !== document.documentElement) {
+    try {
+      const c = getComputedStyle(node).backgroundColor;
+      if (c && c !== "transparent" && c !== "rgba(0, 0, 0, 0)") return c;
+    } catch (err) {
+    }
+    node = node.parentElement;
   }
-  if (![r, g, b].every(Number.isFinite)) return color;
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-  if (max - min <= 20 && lum < 110) return `rgba(233,236,239,${a})`;
-  if (max - min <= 20 && lum > 235) return `rgba(18,18,18,${a})`;
-  return color;
+  return null;
 }
 function paperColor(appState, view2) {
   const bg = appState && appState.viewBackgroundColor;
-  const dark = Boolean(appState && appState.theme === "dark");
-  if (!dark) {
-    return bg && bg !== "transparent" && bg !== "#transparent" ? bg : "#ffffff";
-  }
+  if (bg && bg !== "transparent" && bg !== "#transparent") return bg;
   try {
     const el = view2 && view2.containerEl;
-    const node = el && el.querySelector(".excalidraw") || el;
-    const c = node && getComputedStyle(node).backgroundColor;
-    if (isOpaque(c)) return c;
+    const canvas = el && el.querySelector("canvas.excalidraw__canvas.static");
+    const c = firstOpaqueBackground(canvas || el);
+    if (c) return c;
   } catch (err) {
   }
-  return DARK_FALLBACK;
+  try {
+    if (document.body && document.body.classList.contains("theme-dark")) return "#1e1e1e";
+  } catch (err) {
+  }
+  return "#ffffff";
 }
 
 // src/scene.js
@@ -229,7 +209,7 @@ function pushPoly(items, el, alpha, opts) {
     flat.push(lastX, lastY);
   }
   if (flat.length < 4) return false;
-  const color = withAlpha(options.dark ? mapDarkColor(el.strokeColor) : el.strokeColor, (el.type === "arrow" ? 0.95 : 0.9) * alpha);
+  const color = withAlpha(el.strokeColor, (el.type === "arrow" ? 0.95 : 0.9) * alpha);
   if (!color) return false;
   const box = elementBox(el);
   items.push({
@@ -247,15 +227,13 @@ function pushPoly(items, el, alpha, opts) {
   });
   return true;
 }
-function elementToItems(el, options2, budget) {
+function elementToItems(el, options, budget) {
   const alpha = opacityOf(el);
   const type = el.type;
-  const strokeColor = options2.dark ? mapDarkColor(el.strokeColor) : el.strokeColor;
-  const backgroundColor = options2.dark ? mapDarkColor(el.backgroundColor) : el.backgroundColor;
   if (type === "line" || type === "arrow" || type === "freedraw") {
     if (budget > 8) {
       const scratch = [];
-      if (pushPoly(scratch, el, alpha, options2)) {
+      if (pushPoly(scratch, el, alpha, options)) {
         return { items: scratch, points: scratch[0].pointCount, polys: 1, dots: 0 };
       }
     }
@@ -278,7 +256,7 @@ function elementToItems(el, options2, budget) {
           fontSize: Number(el.fontSize) || 20,
           align: el.textAlign === "center" || el.textAlign === "right" ? el.textAlign : "left",
           lineHeight: Number(el.lineHeight) > 0 ? Number(el.lineHeight) : 1.25,
-          color: withAlpha(strokeColor, 0.95 * alpha) || `rgba(30,32,36,${0.9 * alpha})`
+          color: withAlpha(el.strokeColor, 0.95 * alpha) || `rgba(30,32,36,${0.9 * alpha})`
         }
       ],
       points: 0,
@@ -297,17 +275,17 @@ function elementToItems(el, options2, budget) {
     fill = `rgba(126,131,142,${0.34 * alpha})`;
   } else if (type === "diamond") {
     shape = "diamond";
-    fill = withAlpha(backgroundColor, alpha);
-    stroke = withAlpha(strokeColor, 0.9 * alpha);
+    fill = withAlpha(el.backgroundColor, alpha);
+    stroke = withAlpha(el.strokeColor, 0.9 * alpha);
   } else if (type === "ellipse") {
     shape = "ellipse";
-    fill = withAlpha(backgroundColor, alpha);
-    stroke = withAlpha(strokeColor, 0.9 * alpha);
+    fill = withAlpha(el.backgroundColor, alpha);
+    stroke = withAlpha(el.strokeColor, 0.9 * alpha);
   } else {
-    fill = withAlpha(backgroundColor, alpha);
-    stroke = withAlpha(strokeColor, 0.9 * alpha);
+    fill = withAlpha(el.backgroundColor, alpha);
+    stroke = withAlpha(el.strokeColor, 0.9 * alpha);
   }
-  if (options2.outlineOnly) {
+  if (options.outlineOnly) {
     stroke = fill || stroke;
     fill = null;
   }
@@ -334,14 +312,14 @@ function elementToItems(el, options2, budget) {
   };
 }
 function buildItems(elements, opts = {}, cache = null) {
-  const options2 = {
+  const options = {
     maxFreedrawPoints: 48,
     pointBudget: 15e4,
     outlineOnly: false,
     simplifyWorld: 0,
     ...opts
   };
-  const optsKey = `${options2.maxFreedrawPoints}|${options2.pointBudget}|${options2.outlineOnly ? 1 : 0}|${Math.round((options2.simplifyWorld || 0) * 10)}|${options2.dark ? 1 : 0}`;
+  const optsKey = `${options.maxFreedrawPoints}|${options.pointBudget}|${options.outlineOnly ? 1 : 0}|${Math.round((options.simplifyWorld || 0) * 10)}`;
   let previous = null;
   if (cache) {
     if (cache.optsKey !== optsKey) {
@@ -352,7 +330,7 @@ function buildItems(elements, opts = {}, cache = null) {
   }
   const next = cache ? /* @__PURE__ */ new Map() : null;
   const items = [];
-  let budget = options2.pointBudget;
+  let budget = options.pointBudget;
   let polyCount = 0;
   let dots = 0;
   if (!elements || !elements.length) {
@@ -371,7 +349,7 @@ function buildItems(elements, opts = {}, cache = null) {
       next.set(el.id, cached);
       continue;
     }
-    const made = elementToItems(el, options2, budget);
+    const made = elementToItems(el, options, budget);
     if (!made) continue;
     for (let i = 0; i < made.items.length; i += 1) items.push(made.items[i]);
     budget -= made.points;
@@ -1406,13 +1384,13 @@ var MinimapPanel = class {
     }
     const right = hostRect.width - left - panelRect.width;
     const bottom = hostRect.height - top - panelRect.height - this._statusInset;
-    const options2 = [
+    const options = [
       ["br", Math.hypot(right, bottom), right, bottom],
       ["bl", Math.hypot(left, bottom), left, bottom],
       ["tr", Math.hypot(right, top), right, top],
       ["tl", Math.hypot(left, top), left, top]
     ].sort((a, b) => a[1] - b[1]);
-    const [corner, distance] = options2[0];
+    const [corner, distance] = options[0];
     if (distance <= SNAP_DISTANCE) {
       s.corner = corner;
       s.freeLeft = null;
@@ -1584,8 +1562,7 @@ var MinimapPanel = class {
   }
   theme() {
     const st = this._st;
-    const dark = Boolean(st && st.theme === "dark");
-    const background = dark ? "#121212" : paperColor(st, this.leafView);
+    const background = paperColor(st, this.leafView);
     const light = isLightColor(background);
     return {
       background,
@@ -1798,8 +1775,7 @@ var MinimapPanel = class {
           maxFreedrawPoints: this.settings.maxFreedrawPoints,
           outlineOnly: this.settings.outlineOnly,
           // 场景越大，世界空间里的抽稀步长越大；11% 下大约等于 0.3px，肉眼无损
-          simplifyWorld: Math.max(diag * 12e-4, 0.5),
-          dark: Boolean(this._st && this._st.theme === "dark")
+          simplifyWorld: Math.max(diag * 12e-4, 0.5)
         },
         this._itemCache
       );
@@ -2381,8 +2357,7 @@ var SmoothZoom = class {
       let cv = null;
       try {
         const curSt = cur.api.getAppState();
-        const curDark = curSt.theme === "dark";
-        cv = buildUnderlay(els, b, scale, curDark ? "#121212" : paperColor(curSt, cur.view), this.imgCache, s.zoom || 1, curDark);
+        cv = buildUnderlay(els, b, scale, paperColor(curSt, cur.view), this.imgCache, s.zoom || 1);
       } catch (err) {
         console.warn("[smooth-zoom] underlay failed", err);
         return;
@@ -2752,8 +2727,7 @@ var SmoothZoom = class {
     const maxPx = 1500;
     const scale = Math.min(maxPx / b.width, maxPx / b.height, 1);
     const st0 = api.getAppState();
-    const dark0 = st0.theme === "dark";
-    const cv = buildUnderlay(els, b, scale, dark0 ? "#121212" : paperColor(st0, view), this.imgCache, 1, dark0);
+    const cv = buildUnderlay(els, b, scale, paperColor(st0, view), this.imgCache, 1);
     this._underlay = { cv, cover: b, scale, key: this.underlayKey(els) };
     return this._underlay;
   }
@@ -2978,7 +2952,7 @@ function sceneBounds2(els) {
   if (!Number.isFinite(x1)) return null;
   return { x: x1, y: y1, width: Math.max(x2 - x1, 1), height: Math.max(y2 - y1, 1) };
 }
-function buildUnderlay(els, cover, scale, paper, images, zoom, dark) {
+function buildUnderlay(els, cover, scale, paper, images, zoom) {
   const cw = Math.max(1, Math.round(cover.width * scale));
   const ch = Math.max(1, Math.round(cover.height * scale));
   const cv = document.createElement("canvas");
@@ -2998,8 +2972,8 @@ function buildUnderlay(els, cover, scale, paper, images, zoom, dark) {
     const w = nativePx + (wRef - nativePx) * (z / zRef);
     return Math.max(0.35, Math.min(w, nativePx * 2.2 + 0.2));
   };
-  const strokeOf = (c) => dark ? mapDarkColor(c) : c;
-  const fillOf = (c) => dark ? mapDarkColor(c) : c;
+  const strokeOf = (c) => c;
+  const fillOf = (c) => c;
   ctx.save();
   ctx.setLineDash([Math.max(3, 6 * scale), Math.max(2, 4 * scale)]);
   ctx.strokeStyle = "rgba(127,137,150,0.85)";
@@ -3019,7 +2993,7 @@ function buildUnderlay(els, cover, scale, paper, images, zoom, dark) {
       if (!Array.isArray(pts) || pts.length < 2) continue;
       const step = Math.max(1, Math.ceil(pts.length / 40));
       const sc = strokeOf(el.strokeColor);
-      ctx.strokeStyle = sc || (dark ? "#e9ecef" : "#1e1e1e");
+      ctx.strokeStyle = sc || "#1e1e1e";
       ctx.lineWidth = widthFor((Number(el.strokeWidth) || 2) * scale, 0.9);
       ctx.lineJoin = "round";
       ctx.beginPath();
@@ -3051,7 +3025,7 @@ function buildUnderlay(els, cover, scale, paper, images, zoom, dark) {
       const tl = String(el.text || "").split("\n");
       const tc = strokeOf(el.strokeColor);
       if (size < 4) {
-        ctx.fillStyle = tc || (dark ? "#e9ecef" : "#1e1e1e");
+        ctx.fillStyle = tc || "#1e1e1e";
         ctx.globalAlpha = 0.5;
         for (let i = 0; i < tl.length; i += 1) ctx.fillRect(L, T + size * 1.25 * (i + 0.5), W, widthFor(0.8 * scale, 0.8));
         ctx.globalAlpha = 1;
@@ -3059,7 +3033,7 @@ function buildUnderlay(els, cover, scale, paper, images, zoom, dark) {
       }
       const lh = size * (Number(el.lineHeight) > 0 ? Number(el.lineHeight) : 1.25);
       ctx.font = size.toFixed(1) + font;
-      ctx.fillStyle = tc || (dark ? "#e9ecef" : "#1e1e1e");
+      ctx.fillStyle = tc || "#1e1e1e";
       ctx.textBaseline = "middle";
       ctx.textAlign = el.textAlign === "center" ? "center" : el.textAlign === "right" ? "right" : "left";
       const ax = el.textAlign === "center" ? L + W / 2 : el.textAlign === "right" ? L + W : L;

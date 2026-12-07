@@ -1,5 +1,5 @@
 
-import { paperColor, mapDarkColor } from "./theme.js";
+import { paperColor } from "./theme.js";
 
 const MIN_ZOOM = 0.1;
 /** 非画布界面（PDF 等）每次按键的滚轮增量：PDF 缩放是档位式的，30 恰好一格 */
@@ -295,8 +295,7 @@ export class SmoothZoom {
       let cv = null;
       try {
         const curSt = cur.api.getAppState();
-        const curDark = curSt.theme === "dark";
-        cv = buildUnderlay(els, b, scale, curDark ? "#121212" : paperColor(curSt, cur.view), this.imgCache, s.zoom || 1, curDark);
+        cv = buildUnderlay(els, b, scale, paperColor(curSt, cur.view), this.imgCache, s.zoom || 1);
       } catch (err) {
         console.warn("[smooth-zoom] underlay failed", err);
         return;
@@ -686,8 +685,7 @@ export class SmoothZoom {
     const maxPx = 1500;
     const scale = Math.min(maxPx / b.width, maxPx / b.height, 1);
     const st0 = api.getAppState();
-    const dark0 = st0.theme === "dark";
-    const cv = buildUnderlay(els, b, scale, dark0 ? "#121212" : paperColor(st0, view), this.imgCache, 1, dark0);
+    const cv = buildUnderlay(els, b, scale, paperColor(st0, view), this.imgCache, 1);
     this._underlay = { cv, cover: b, scale, key: this.underlayKey(els) };
     return this._underlay;
   }
@@ -930,7 +928,7 @@ function sceneBounds(els) {
   return { x: x1, y: y1, width: Math.max(x2 - x1, 1), height: Math.max(y2 - y1, 1) };
 }
 
-function buildUnderlay(els, cover, scale, paper, images, zoom, dark) {
+function buildUnderlay(els, cover, scale, paper, images, zoom) {
   const cw = Math.max(1, Math.round(cover.width * scale));
   const ch = Math.max(1, Math.round(cover.height * scale));
   const cv = document.createElement("canvas");
@@ -951,8 +949,8 @@ function buildUnderlay(els, cover, scale, paper, images, zoom, dark) {
     const w = nativePx + (wRef - nativePx) * (z / zRef);
     return Math.max(0.35, Math.min(w, nativePx * 2.2 + 0.2));
   };
-  const strokeOf = (c) => (dark ? mapDarkColor(c) : c);
-  const fillOf = (c) => (dark ? mapDarkColor(c) : c);
+  const strokeOf = (c) => c;
+  const fillOf = (c) => c;
 
   ctx.save();
   ctx.setLineDash([Math.max(3, 6 * scale), Math.max(2, 4 * scale)]);
@@ -976,7 +974,7 @@ function buildUnderlay(els, cover, scale, paper, images, zoom, dark) {
       if (!Array.isArray(pts) || pts.length < 2) continue;
       const step = Math.max(1, Math.ceil(pts.length / 40));
       const sc = strokeOf(el.strokeColor);
-      ctx.strokeStyle = sc || (dark ? "#e9ecef" : "#1e1e1e");
+      ctx.strokeStyle = sc || "#1e1e1e";
       ctx.lineWidth = widthFor((Number(el.strokeWidth) || 2) * scale, 0.9);
       ctx.lineJoin = "round";
       ctx.beginPath();
@@ -1006,7 +1004,7 @@ function buildUnderlay(els, cover, scale, paper, images, zoom, dark) {
       const tl = String(el.text || "").split("\n");
       const tc = strokeOf(el.strokeColor);
       if (size < 4) {
-        ctx.fillStyle = tc || (dark ? "#e9ecef" : "#1e1e1e");
+        ctx.fillStyle = tc || "#1e1e1e";
         ctx.globalAlpha = 0.5;
         for (let i = 0; i < tl.length; i += 1) ctx.fillRect(L, T + size * 1.25 * (i + 0.5), W, widthFor(0.8 * scale, 0.8));
         ctx.globalAlpha = 1;
@@ -1014,7 +1012,7 @@ function buildUnderlay(els, cover, scale, paper, images, zoom, dark) {
       }
       const lh = size * (Number(el.lineHeight) > 0 ? Number(el.lineHeight) : 1.25);
       ctx.font = size.toFixed(1) + font;
-      ctx.fillStyle = tc || (dark ? "#e9ecef" : "#1e1e1e");
+      ctx.fillStyle = tc || "#1e1e1e";
       ctx.textBaseline = "middle";
       ctx.textAlign = el.textAlign === "center" ? "center" : el.textAlign === "right" ? "right" : "left";
       const ax = el.textAlign === "center" ? L + W / 2 : el.textAlign === "right" ? L + W : L;

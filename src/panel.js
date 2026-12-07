@@ -968,8 +968,7 @@ export class MinimapPanel {
 
   theme() {
     const st = this._st;
-    const dark = Boolean(st && st.theme === "dark");
-    const background = dark ? "#121212" : paperColor(st, this.leafView);
+    const background = paperColor(st, this.leafView);
     const light = isLightColor(background);
     return {
       background,
@@ -1229,7 +1228,6 @@ export class MinimapPanel {
           outlineOnly: this.settings.outlineOnly,
           // 场景越大，世界空间里的抽稀步长越大；11% 下大约等于 0.3px，肉眼无损
           simplifyWorld: Math.max(diag * 0.0012, 0.5),
-          dark: Boolean(this._st && this._st.theme === "dark"),
         },
         this._itemCache
       );
