@@ -107,20 +107,15 @@ function sampleCanvas(view2) {
 }
 function paperColor(appState, view2) {
   const bg = appState && appState.viewBackgroundColor;
-  const dark = Boolean(appState && appState.theme === "dark");
-  const key = `${bg}|${dark ? "dark" : "light"}`;
+  const key = `${bg}|${appState && appState.theme}`;
   if (view2) {
     const hit = cache.get(view2);
     if (hit && hit.key === key && performance.now() - hit.at < 800) return hit.color;
   }
-  let color = null;
-  if (!dark && bg && bg !== "transparent" && bg !== "#transparent") {
-    color = bg;
-  }
-  if (!color) color = sampleCanvas(view2);
+  let color = sampleCanvas(view2);
   if (!color) {
-    if (dark) color = DARK_FALLBACK;
-    else color = bg && bg !== "transparent" ? bg : "#ffffff";
+    if (bg && bg !== "transparent" && bg !== "#transparent") color = bg;
+    else color = appState && appState.theme === "dark" ? DARK_FALLBACK : "#ffffff";
   }
   if (view2) cache.set(view2, { key, color, at: performance.now() });
   return color;

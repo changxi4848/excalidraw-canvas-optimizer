@@ -1,9 +1,11 @@
 /**
  * 画布纸色。
  *
- * 关键教训：viewBackgroundColor 不等于“屏幕上看到的底色”。
- * 深色主题下 Excalidraw 会用主题色盖住它（实测画布像素 #1B1715，而 viewBackgroundColor 还是 #FDF8F6），
- * 所以深色模式必须直接读真实 canvas 像素，不能再猜。
+ * 唯一可靠来源是画布真实像素，而不是 appState.viewBackgroundColor：
+ * 浅色模式下它可能只是“文件里存的纸色”，深色模式下会被主题色覆盖，
+ * 还有 PDF/图片页、自定义 CSS 等情况。之前按主题分支猜颜色，怎么猜都会差一色。
+ *
+ * 现在统一：先采样静态 canvas 的 25 个点取众数；采不到才退回 viewBackgroundColor。
  */
 const DARK_FALLBACK = "#1e1e1e";
 const cache = new WeakMap();
@@ -37,22 +39,17 @@ function sampleCanvas(view) {
 
 export function paperColor(appState, view) {
   const bg = appState && appState.viewBackgroundColor;
-  const dark = Boolean(appState && appState.theme === "dark");
-  const key = `${bg}|${dark ? "dark" : "light"}`;
+  const key = `${bg}|${appState && appState.theme}`;
 
   if (view) {
     const hit = cache.get(view);
     if (hit && hit.key === key && performance.now() - hit.at < 800) return hit.color;
   }
 
-  let color = null;
-  if (!dark && bg && bg !== "transparent" && bg !== "#transparent") {
-    color = bg;
-  }
-  if (!color) color = sampleCanvas(view);
+  let color = sampleCanvas(view);
   if (!color) {
-    if (dark) color = DARK_FALLBACK;
-    else color = bg && bg !== "transparent" ? bg : "#ffffff";
+    if (bg && bg !== "transparent" && bg !== "#transparent") color = bg;
+    else color = appState && appState.theme === "dark" ? DARK_FALLBACK : "#ffffff";
   }
 
   if (view) cache.set(view, { key, color, at: performance.now() });
